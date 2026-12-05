@@ -1,0 +1,31 @@
+// Production module: kanban board, drag cards between stages
+(() => {
+  const STAGES = ['Queued', 'Design Prep', 'Printing', 'Finishing', 'Done'];
+
+  MODULES.production = {
+    label: 'Production',
+    sub: 'Drag cards between stages to update production progress.',
+    board: true,
+    fields: [
+      ['order_code', 'Order No.', 'order'], ['description', 'Description', 'text'], ['stage', 'Stage', 'select', STAGES], ['assigned_to', 'Assigned To', 'text'],
+      ['scheduled_date', 'Scheduled Date', 'date'], ['priority', 'Priority', 'select', ['Normal', 'Rush']]],
+    stats: [by('Queued', 'stage', 'Queued'), ['In Progress', R => cnt(R, r => ['Design Prep', 'Printing', 'Finishing'].includes(r.stage)), r => ['Design Prep', 'Printing', 'Finishing'].includes(r.stage)], by('Completed', 'stage', 'Done')],
+    onOrderPick(o, set) { set('description', o.product); },
+    drawBoard(list) {
+      const w = canEdit('production');
+      $('#board').innerHTML = STAGES.map(s => {
+        const c = list.filter(r => r.stage === s).sort((a, b) => (b.priority === 'Rush') - (a.priority === 'Rush'));   // rush jobs first
+        return `<div class="col" ondragover="event.preventDefault()" ondrop="dropCard(event,'${s}')"><div class="colh">${s.toUpperCase()}<span>${c.length} orders</span></div>` +
+          c.map(r => `<div class="kcard" title="Click to view details, drag to move" onclick="openModal(${r.id})" draggable="true" ondragstart="event.dataTransfer.setData('text/plain',${r.id})"><b class="ref">#${esc(r.order_code)}</b><div>${esc(r.description)}</div><small>Assigned to: ${esc(r.assigned_to)}</small>${r.scheduled_date ? `<br><small>Scheduled: ${esc(r.scheduled_date)}</small>` : ''}${r.priority === 'Rush' ? '<br><small class="rush">RUSH ORDER</small>' : ''}` +
+            (w ? `<div><button class="link" onclick="event.stopPropagation();openModal(${r.id})">View details</button><button class="link" onclick="event.stopPropagation();del(${r.id})">Delete</button></div>` : '') + '</div>').join('') + '</div>';
+      }).join('');
+    }
+  };
+
+  window.dropCard = async function (e, stage) {
+    e.preventDefault();
+    const id = Number(e.dataTransfer.getData('text/plain')), r = rows.find(x => x.id === id);
+    if (!r || r.stage === stage) return;
+    try { const d = await api(`production/${id}`, 'PUT', { ...r, stage }); if (d.warning) alert(d.warning); table('production'); notes(); } catch (err) { alert(err.message); }
+  };
+})();

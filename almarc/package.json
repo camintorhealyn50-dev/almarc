@@ -1,0 +1,8 @@
+{
+  "name": "almarc-print-shop",
+  "version": "2.0.0",
+  "main": "server.js",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.21.0", "mysql2": "^3.11.0" }
+}

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Almarc Print Shop Management System</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login">
+  <div class="lg-left">
+    <svg class="lg-mark" viewBox="0 0 60 60" width="60" height="60" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="30" cy="30" r="18"/><path d="M30 2v56M2 30h56"/></svg>
+    <div class="cmy"><i class="c"></i><i class="m"></i><i class="y"></i></div>
+    <div class="lg-text">
+      <div class="lg-brand">ALMARC<small>PRINT SHOP</small></div>
+      <h1>Every order, every sheet, every stage, in one place.</h1>
+      <p>Integrated Order, Inventory, and Production Management System</p>
+      <ul><li><b class="c"></b>Orders &amp; design approval</li><li><b class="m"></b>Inventory &amp; production tracking</li><li><b class="y"></b>Payments &amp; delivery</li></ul>
+    </div>
+  </div>
+  <div class="lg-right">
+    <div class="lg-card" id="lgcard" data-mode="admin">
+      <h2 id="lg_title">Administrator sign in</h2>
+      <p class="sub">Choose how you are signing in, then enter your account.</p>
+      <div class="seg"><button id="t_admin" class="on" onclick="lgMode('admin')">&#128737; Administrator</button><button id="t_staff" onclick="lgMode('staff')">&#128100; Staff User</button></div>
+      <div class="lg-info" id="lg_info"></div>
+      <label for="email">Email</label>
+      <input id="email" autocomplete="username">
+      <label for="password">Password</label>
+      <div class="pw"><input id="password" type="password" autocomplete="current-password"><button type="button" onclick="lgShow()" id="lg_show">Show</button></div>
+      <button class="btn lg-btn" id="lg_btn" onclick="login()">Sign in as Administrator</button>
+      <p id="err" class="err"></p>
+      <small class="lg-foot">&copy; Almarc Print Shop &middot; Padada</small>
+    </div>
+  </div>
+</div>
+<div id="app" hidden>
+  <aside>
+    <div class="brand click" title="Go to Dashboard" onclick="go('dashboard')">ALMARC<small>PRINT SHOP</small></div>
+    <div class="ws">WORKSPACE</div>
+    <nav id="nav"></nav>
+    <div class="user">
+      <div class="avatar" id="uav"></div>
+      <div><b id="uname"></b><small id="urole"></small>
+        <a href="#" onclick="chpw();return false">Change password</a> · <a href="#" onclick="logout();return false">Log out</a></div>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <span class="click" title="Go to Dashboard" onclick="go('dashboard')">Almarc Print Shop</span>
+      <div class="hr">
+        <input id="search" placeholder="Search anything..." oninput="pg=0;filter()">
+        <div class="bellwrap"><button class="bell" onclick="toggleNotes()">🔔<i id="bn" class="dot" hidden></i></button><div id="notes" class="notes" hidden></div></div>
+        <div class="bellwrap"><div class="avatar sm click" id="hav" title="Account" onclick="toggleUser()"></div>
+          <div id="umenu" class="notes" hidden><div onclick="$('#umenu').hidden=true;chpw()">🔑 Change password</div><div onclick="logout()">🚪 Log out</div></div></div>
+      </div>
+    </header>
+    <section id="view"></section>
+  </main>
+</div>
+<div id="modal" class="modal" hidden><div class="card"><h3 id="mtitle"></h3><div id="mform"></div>
+  <div class="row"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="save()">Save</button></div></div></div>
+<div id="pwm" class="modal" hidden><div class="card"><h3>Change password</h3>
+  <p id="pw_note" class="sub">Use at least 6 characters.</p>
+  <div class="f"><label>Current password</label><input id="pw_old" type="password"></div>
+  <div class="f"><label>New password</label><input id="pw_new" type="password"></div>
+  <p id="pw_err" class="err"></p>
+  <div class="row"><button id="pw_cancel" class="btn ghost" onclick="pwCancel()">Cancel</button><button id="pw_logout" class="btn ghost" onclick="logout()">Log out</button><button class="btn" onclick="pwSubmit()">Save</button></div></div></div>
+<script src="js/core.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/modules/dashboard.js"></script>
+<script src="js/modules/orders.js"></script>
+<script src="js/modules/designs.js"></script>
+<script src="js/modules/inventory.js"></script>
+<script src="js/modules/production.js"></script>
+<script src="js/modules/payments.js"></script>
+<script src="js/modules/delivery.js"></script>
+<script src="js/modules/reports.js"></script>
+<script src="js/modules/users.js"></script>
+<script src="js/modules/logs.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
