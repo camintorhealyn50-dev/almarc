@@ -131,7 +131,7 @@ db.init = async () => {
   port: cfg.port,
   user: cfg.user,
   password: cfg.password,
-  database: cfg.database,
+  database: cfg.name,
   allowPublicKeyRetrieval: true
 });
 
