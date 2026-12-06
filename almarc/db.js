@@ -1,15 +1,16 @@
+
 // MySQL database layer. Creates the database and tables on first run, then adds sample data.
 // Usage in the rest of the code (all async):
 //   await db.all(sql, [params])   -> array of rows
 //   await db.get(sql, [params])   -> first row or undefined
 //   await db.run(sql, [params])   -> { insertId, affectedRows }
+
 const mysql = require('mysql2/promise');
 const crypto = require('crypto');
 const cfg = require('./config');
 
 const ENGINE = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
 
-// One CREATE TABLE per table (this is also what the backup file contains)
 const TABLES = {
   users: `CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120), email VARCHAR(190) NOT NULL UNIQUE, role VARCHAR(20),
@@ -64,98 +65,197 @@ const db = { TABLES };
 
 db.all = async (sql, params = []) => (await pool.query(sql, params))[0];
 db.get = async (sql, params = []) => (await db.all(sql, params))[0];
+
 db.run = async (sql, params = []) => {
   const [r] = await pool.query(sql, params);
   return { insertId: r.insertId, affectedRows: r.affectedRows };
 };
 
 db.hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+
 db.newUser = (name, email, role, pw) => {
   const salt = crypto.randomBytes(8).toString('hex');
   return [name, email, role, salt, db.hashPw(pw, salt)];
 };
 
-// Text for a SQL backup file (run it in MySQL Workbench to restore)
 const sqlValue = v => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v)
   : "'" + String(v).replace(/[\\'\0\n\r\x1a]/g, c => ({ '\\': '\\\\', "'": "\\'", '\0': '\\0', '\n': '\\n', '\r': '\\r', '\x1a': '\\Z' }[c])) + "'";
+
 db.dump = async () => {
   let out = `-- Almarc Print Shop backup ${new Date().toISOString()}\nSET NAMES utf8mb4;\n\n`;
+
   for (const [t, ddl] of Object.entries(TABLES)) {
     out += `DROP TABLE IF EXISTS \`${t}\`;\n${ddl};\n`;
+
     for (const r of await db.all(`SELECT * FROM \`${t}\``)) {
       const cols = Object.keys(r);
       out += `INSERT INTO \`${t}\` (${cols.map(c => '`' + c + '`').join(',')}) VALUES (${cols.map(c => sqlValue(r[c])).join(',')});\n`;
     }
+
     out += '\n';
   }
+
   return out;
 };
 
 // Connect, create the database + tables if missing, add sample data on the very first run
 db.init = async () => {
   try {
-    const boot = await mysql.createConnection({ host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password });
-    await boot.query(`CREATE DATABASE IF NOT EXISTS \`${cfg.name}\` CHARACTER SET utf8mb4`);
+    const boot = await mysql.createConnection({
+      host: cfg.host,
+      port: cfg.port,
+      user: cfg.user,
+      password: cfg.password,
+      allowPublicKeyRetrieval: true
+    });
+
+    await boot.query(
+      `CREATE DATABASE IF NOT EXISTS \`${cfg.name}\` CHARACTER SET utf8mb4`
+    );
+
     await boot.end();
+
   } catch (e) {
-    console.error('\nCannot connect to MySQL (' + cfg.user + '@' + cfg.host + ':' + cfg.port + '): ' + (e.code || e.message));
-    if (e.code === 'ER_ACCESS_DENIED_ERROR') console.error('Wrong MySQL user or password. Open the .env file in this folder and set DB_USER and DB_PASSWORD (the password you chose when installing MySQL).\n');
-    else if (e.code === 'ECONNREFUSED') console.error('MySQL is not running or the port is different. Start the MySQL service (Windows: Win+R > services.msc > MySQL80 > Start) and check DB_PORT in the .env file (default 3306).\n');
-    else console.error('Check DB_HOST, DB_PORT, DB_USER and DB_PASSWORD in the .env file.\n');
+    console.error(
+      '\nCannot connect to MySQL (' +
+      cfg.user + '@' + cfg.host + ':' + cfg.port +
+      '): ' + (e.code || e.message)
+    );
+
+    console.error('Check your Railway MySQL connection settings.\n');
     process.exit(1);
   }
-  pool = mysql.createPool({
-    host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password, database: cfg.name,
-    waitForConnections: true, connectionLimit: 10, charset: 'UTF8MB4_UNICODE_CI', decimalNumbers: true
-  });
-  for (const ddl of Object.values(TABLES)) await pool.query(ddl);
 
-  // Databases made by older versions: add the new columns (an error "duplicate column" just means it is already there)
+  pool = mysql.createPool({
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.user,
+    password: cfg.password,
+    database: cfg.name,
+    allowPublicKeyRetrieval: true,
+    waitForConnections: true,
+    connectionLimit: 10,
+    charset: 'UTF8MB4_UNICODE_CI',
+    decimalNumbers: true
+  });
+
+  for (const ddl of Object.values(TABLES)) {
+    await pool.query(ddl);
+  }
+
+  // Add new columns to older databases
   for (const [t, col] of [
-    ['orders', 'contact VARCHAR(60)'], ['orders', 'organization VARCHAR(150)'], ['orders', 'address VARCHAR(255)'],
-    ['designs', 'revision_notes VARCHAR(500)'], ['designs', 'agreed_price DOUBLE'], ['designs', 'approval_date VARCHAR(20)'], ['designs', 'approval_method VARCHAR(30)'],
-    ['materials', 'purchase_unit VARCHAR(30)'], ['materials', 'units_per_purchase DOUBLE'],
-    ['production', 'scheduled_date VARCHAR(20)'], ['production', "priority VARCHAR(10) DEFAULT 'Normal'"],
-    ['payments', 'reference_no VARCHAR(60)'], ['payments', "verification_status VARCHAR(20) DEFAULT 'Pending'"]]) {
-    try { await pool.query(`ALTER TABLE ${t} ADD COLUMN ${col}`); }
-    catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
+    ['orders', 'contact VARCHAR(60)'],
+    ['orders', 'organization VARCHAR(150)'],
+    ['orders', 'address VARCHAR(255)'],
+    ['designs', 'revision_notes VARCHAR(500)'],
+    ['designs', 'agreed_price DOUBLE'],
+    ['designs', 'approval_date VARCHAR(20)'],
+    ['designs', 'approval_method VARCHAR(30)'],
+    ['materials', 'purchase_unit VARCHAR(30)'],
+    ['materials', 'units_per_purchase DOUBLE'],
+    ['production', 'scheduled_date VARCHAR(20)'],
+    ['production', "priority VARCHAR(10) DEFAULT 'Normal'"],
+    ['payments', 'reference_no VARCHAR(60)'],
+    ['payments', "verification_status VARCHAR(20) DEFAULT 'Pending'"]
+  ]) {
+    try {
+      await pool.query(`ALTER TABLE ${t} ADD COLUMN ${col}`);
+    } catch (e) {
+      if (!/duplicate column/i.test(e.message)) throw e;
+    }
   }
 
   if (!(await db.get('SELECT COUNT(*) c FROM users')).c) {
     for (const [n, e, r, p] of [
-      ['Andrea M.', 'admin@almarc.local', 'admin', 'admin123'], ['Mark D.', 'sales@almarc.local', 'sales', 'sales123'],
-      ['Leah R.', 'design@almarc.local', 'designer', 'design123'], ['Carlo P.', 'stock@almarc.local', 'inventory', 'stock123'],
-      ['Ramon S.', 'production@almarc.local', 'operator', 'prod123']])
-      await db.run('INSERT INTO users(name,email,role,salt,password) VALUES(?,?,?,?,?)', db.newUser(n, e, r, p));
+      ['Andrea M.', 'admin@almarc.local', 'admin', 'admin123'],
+      ['Mark D.', 'sales@almarc.local', 'sales', 'sales123'],
+      ['Leah R.', 'design@almarc.local', 'designer', 'design123'],
+      ['Carlo P.', 'stock@almarc.local', 'inventory', 'stock123'],
+      ['Ramon S.', 'production@almarc.local', 'operator', 'prod123']
+    ]) {
+      await db.run(
+        'INSERT INTO users(name,email,role,salt,password) VALUES(?,?,?,?,?)',
+        db.newUser(n, e, r, p)
+      );
+    }
 
-    for (const r of [['AL-0248', 'Padada National HS', 'Tarpaulin 4x8 ft', 1, 2800, '2026-11-12', '2026-11-14', 'In Production'],
+    for (const r of [
+      ['AL-0248', 'Padada National HS', 'Tarpaulin 4x8 ft', 1, 2800, '2026-11-12', '2026-11-14', 'In Production'],
       ['AL-0247', 'Municipality of Padada', 'Event backdrop', 1, 4500, '2026-11-12', '2026-11-14', 'For Approval'],
       ['AL-0246', 'Maria L. Santos', 'Customized mugs', 24, 3600, '2026-11-11', '2026-11-15', 'Pending'],
-      ['AL-0245', 'Padada Youth Org.', 'Ref magnets', 50, 1750, '2026-11-10', '2026-11-16', 'Completed']])
-      await db.run('INSERT INTO orders(code,customer,product,qty,amount,order_date,due_date,status) VALUES(?,?,?,?,?,?,?,?)', r);
+      ['AL-0245', 'Padada Youth Org.', 'Ref magnets', 50, 1750, '2026-11-10', '2026-11-16', 'Completed']
+    ]) {
+      await db.run(
+        'INSERT INTO orders(code,customer,product,qty,amount,order_date,due_date,status) VALUES(?,?,?,?,?,?,?,?)',
+        r
+      );
+    }
 
-    for (const r of [['Tarpaulin 13oz', 'MAT-001', 'Printing Media', 600, 'sq ft', 200, 'Touchart', 9, 'roll', 500],
+    for (const r of [
+      ['Tarpaulin 13oz', 'MAT-001', 'Printing Media', 600, 'sq ft', 200, 'Touchart', 9, 'roll', 500],
       ['Ink - Cyan', 'INK-CY', 'Ink & Toner', 2, 'bottles', 5, 'Touchart', 350, 'bottle', 1],
       ['PVC ID Cards', 'PVC-01', 'ID Supplies', 35, 'pcs', 50, 'Local Supplier', 8, 'pack', 100],
-      ['Mug Blanks', 'MUG-01', 'Sublimation', 64, 'pcs', 30, 'Local Supplier', 55, 'box', 12]])
-      await db.run('INSERT INTO materials(name,sku,category,on_hand,unit,reorder_level,supplier,cost,purchase_unit,units_per_purchase) VALUES(?,?,?,?,?,?,?,?,?,?)', r);
+      ['Mug Blanks', 'MUG-01', 'Sublimation', 64, 'pcs', 30, 'Local Supplier', 55, 'box', 12]
+    ]) {
+      await db.run(
+        'INSERT INTO materials(name,sku,category,on_hand,unit,reorder_level,supplier,cost,purchase_unit,units_per_purchase) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        r
+      );
+    }
 
-    for (const o of await db.all('SELECT id,product,qty,amount FROM orders'))
-      await db.run('INSERT INTO order_items(order_id,product,qty,unit_price,line_total) VALUES(?,?,?,?,?)', [o.id, o.product, o.qty, o.amount / o.qty, o.amount]);
-    await db.run('INSERT INTO payments(ref,order_code,customer,total,paid,method,pay_date) VALUES(?,?,?,?,?,?,?)', ['PAY-0088', 'AL-0248', 'Padada National HS', 2800, 1400, 'Cash', '2026-11-12']);
-    await db.run('INSERT INTO production(order_code,description,stage,assigned_to) VALUES(?,?,?,?)', ['AL-0248', 'Tarpaulin 4x8', 'Printing', 'Ramon S.']);
-    await db.run('INSERT INTO designs(order_code,customer,file,product,submitted,status) VALUES(?,?,?,?,?,?)', ['AL-0247', 'Municipality of Padada', 'Foundation-Day-v2.pdf', 'Tarpaulin', '2026-11-13', 'For Review']);
-    await db.run('INSERT INTO deliveries(order_code,recipient,`type`,`schedule`,contact,address,status) VALUES(?,?,?,?,?,?,?)', ['AL-0248', 'Padada NHS', 'Delivery', '2026-11-14', '09171112048', 'School Office', 'Scheduled']);
+    for (const o of await db.all('SELECT id,product,qty,amount FROM orders')) {
+      await db.run(
+        'INSERT INTO order_items(order_id,product,qty,unit_price,line_total) VALUES(?,?,?,?,?)',
+        [o.id, o.product, o.qty, o.amount / o.qty, o.amount]
+      );
+    }
+
+    await db.run(
+      'INSERT INTO payments(ref,order_code,customer,total,paid,method,pay_date) VALUES(?,?,?,?,?,?,?)',
+      ['PAY-0088', 'AL-0248', 'Padada National HS', 2800, 1400, 'Cash', '2026-11-12']
+    );
+
+    await db.run(
+      'INSERT INTO production(order_code,description,stage,assigned_to) VALUES(?,?,?,?)',
+      ['AL-0248', 'Tarpaulin 4x8', 'Printing', 'Ramon S.']
+    );
+
+    await db.run(
+      'INSERT INTO designs(order_code,customer,file,product,submitted,status) VALUES(?,?,?,?,?,?)',
+      ['AL-0247', 'Municipality of Padada', 'Foundation-Day-v2.pdf', 'Tarpaulin', '2026-11-13', 'For Review']
+    );
+
+    await db.run(
+      'INSERT INTO deliveries(order_code,recipient,`type`,`schedule`,contact,address,status) VALUES(?,?,?,?,?,?,?)',
+      ['AL-0248', 'Padada NHS', 'Delivery', '2026-11-14', '09171112048', 'School Office', 'Scheduled']
+    );
   }
 
-  // Orders made before order items existed get one item built from their old product / qty / amount
-  for (const o of await db.all('SELECT id,product,qty,amount FROM orders WHERE id NOT IN (SELECT order_id FROM order_items WHERE order_id IS NOT NULL)'))
-    await db.run('INSERT INTO order_items(order_id,product,qty,unit_price,line_total) VALUES(?,?,?,?,?)', [o.id, o.product, o.qty || 1, (o.amount || 0) / (o.qty || 1), o.amount || 0]);
+  // Build order items for older orders
+  for (const o of await db.all(
+    'SELECT id,product,qty,amount FROM orders WHERE id NOT IN (SELECT order_id FROM order_items WHERE order_id IS NOT NULL)'
+  )) {
+    await db.run(
+      'INSERT INTO order_items(order_id,product,qty,unit_price,line_total) VALUES(?,?,?,?,?)',
+      [o.id, o.product, o.qty || 1, (o.amount || 0) / (o.qty || 1), o.amount || 0]
+    );
+  }
 
   // Force a password change for any account still using a default password
-  const DEFAULTS = { 'admin@almarc.local': 'admin123', 'sales@almarc.local': 'sales123', 'design@almarc.local': 'design123', 'stock@almarc.local': 'stock123', 'production@almarc.local': 'prod123' };
-  for (const u of await db.all('SELECT id,email,salt,password FROM users'))
-    if (DEFAULTS[u.email] && db.hashPw(DEFAULTS[u.email], u.salt) === u.password) await db.run('UPDATE users SET must_change=1 WHERE id=?', [u.id]);
+  const DEFAULTS = {
+    'admin@almarc.local': 'admin123',
+    'sales@almarc.local': 'sales123',
+    'design@almarc.local': 'design123',
+    'stock@almarc.local': 'stock123',
+    'production@almarc.local': 'prod123'
+  };
+
+  for (const u of await db.all('SELECT id,email,salt,password FROM users')) {
+    if (DEFAULTS[u.email] && db.hashPw(DEFAULTS[u.email], u.salt) === u.password) {
+      await db.run('UPDATE users SET must_change=1 WHERE id=?', [u.id]);
+    }
+  }
 };
 
 module.exports = db;
