@@ -126,18 +126,14 @@ db.init = async () => {
     process.exit(1);
   }
 
-  pool = mysql.createPool({
-    host: cfg.host,
-    port: cfg.port,
-    user: cfg.user,
-    password: cfg.password,
-    database: cfg.name,
-    allowPublicKeyRetrieval: true,
-    waitForConnections: true,
-    connectionLimit: 10,
-    charset: 'UTF8MB4_UNICODE_CI',
-    decimalNumbers: true
-  });
+  const pool = mysql.createPool({
+  host: cfg.host,
+  port: cfg.port,
+  user: cfg.user,
+  password: cfg.password,
+  database: cfg.database,
+  allowPublicKeyRetrieval: true
+});
 
   for (const ddl of Object.values(TABLES)) {
     await pool.query(ddl);
