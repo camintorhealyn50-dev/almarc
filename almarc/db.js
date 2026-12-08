@@ -122,7 +122,7 @@ db.init = async () => {
       '): ' + (e.code || e.message)
     );
 
-    console.error('Check your Railway MySQL connection settings.\n');
+    console.error('Check your MySQL connection settings.\n');
     process.exit(1);
   }
 

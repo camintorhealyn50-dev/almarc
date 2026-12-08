@@ -14,13 +14,13 @@ Node.js + Express + **MySQL** (mysql2). Connects to your installed MySQL Server;
 
 ## Logins (the system forces a password change on first login)
 - admin@almarc.local / admin123      (Administrator: all modules)
-- sales@almarc.local / sales123      (Orders, Payments, Delivery)
+- sales@almarc.local / sales123      (Orders, Payments, Pickup)
 - design@almarc.local / design123    (Design Approval, Orders)
 - stock@almarc.local / stock123      (Inventory)
 - production@almarc.local / prod123  (Production, Orders)
 
 ## Features
-- 9 modules from the Figma design with role-based access
+- 10 modules from the Figma design with role-based access
 - Dashboard; Sales Reports (daily or monthly, Owner and Sales only) with orders, payments received, outstanding balances, print/PDF; CSV export
 - Order numbers and payment references auto-generated
 - Orders have customer details (contact, organization, address) and several order items (product, size in feet, quantity, unit price, specifications, material); status can be "Outsourced to branch"
@@ -29,7 +29,7 @@ Node.js + Express + **MySQL** (mysql2). Connects to your installed MySQL Server;
 - Payments are Cash or GCash; GCash needs a reference number; verification status (Pending / Verified)
 - Production jobs have a scheduled date and Rush priority (rush cards show first)
 - Inventory keeps stock in the unit it is used in (e.g. sq ft) and shows it in purchase units (e.g. rolls); every deduction is saved in the material_usage table
-- Orders, Design Approval, Production, Payments and Delivery are linked by Order No.
+- Orders, Design Approval, Production, Payments and Pickup are linked by Order No.
 - Inventory is deducted automatically when an order goes In Production (item with a size: width x height x quantity; without a size: quantity)
 - Production kanban board (drag cards between stages)
 - Design file upload (PDF, images, AI, PSD up to 10 MB), saved in /uploads
@@ -69,7 +69,7 @@ public/
     main.js            starts the app (loaded last)
     modules/           FRONTEND - one file per module
       dashboard.js  orders.js  designs.js  inventory.js  production.js
-      payments.js   delivery.js  reports.js  users.js  logs.js
+      payments.js   pickup.js    reports.js  users.js  logs.js
 ```
 To change a module, edit its file in `routes/` (rules, validation) and `public/js/modules/` (columns, labels, screen).
 
