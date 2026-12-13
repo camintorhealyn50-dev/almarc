@@ -2,9 +2,13 @@
 let loginAs = 'admin';
 function pickAs(a) {
   loginAs = a; $('#as_admin').classList.toggle('on', a === 'admin'); $('#as_staff').classList.toggle('on', a === 'staff'); $('#err').textContent = '';
-  $('#as_note').textContent = a === 'admin' ? 'Orders, inventory, production, payments, pickup/delivery, price list, reports, users, activity log, and backups.' : 'Daily work: orders, design approval, inventory, production, payments, pickup/delivery, and activity log.';
-  $('#email').placeholder = a === 'admin' ? 'Administrator email' : 'Staff email';
+  const A = a === 'admin';
+  $('#as_note').textContent = A ? 'Full access: orders, inventory, production, payments, delivery, reports, user accounts and activity log.' : 'Daily work: orders, design approval, inventory, production, payments, pickup/delivery, and activity log.';
+  $('#email').placeholder = A ? 'admin@almarc.local' : 'staff@almarc.local';
+  $('#lg_title').textContent = A ? 'Administrator sign in' : 'Staff User sign in';
+  $('#lg_btn').textContent = A ? 'Sign in as Administrator' : 'Sign in as Staff User';
 }
+function togglePw() { const p = $('#password'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('#pwshow').textContent = show ? 'Hide' : 'Show'; }
 async function login() {
   try {
     const d = await api('login', 'POST', { email: $('#email').value, password: $('#password').value, as: loginAs });
