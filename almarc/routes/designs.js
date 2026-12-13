@@ -31,8 +31,21 @@ module.exports = app => {
   }));
 
   crud(app, 'designs', {
-    cols: ['order_code', 'customer', 'file', 'product', 'submitted', 'status', 'file_url', 'revision_notes', 'agreed_price', 'approval_date', 'approval_method'],
+    cols: ['order_code', 'customer', 'file', 'product', 'submitted', 'status', 'file_url', 'revision_notes', 'agreed_price', 'approval_date', 'approval_method', 'version_no', 'approval_proof', 'approval_proof_url'],
     required: ['order_code'],
-    async validate(b) { if (b.status === 'Approved' && !b.approval_date) b.approval_date = today(); return null; }
+    async validate(b, id) {
+      if (b.status === 'Approved' && !b.approval_date) b.approval_date = today();
+      // Version number: 1 for the first layout of an order, then 2, 3, ... (never edited by hand)
+      b.version_no = id ? (await db.get('SELECT version_no FROM designs WHERE id=?', [id])).version_no || 1
+        : (await db.get('SELECT COUNT(*) c FROM designs WHERE order_code=?', [b.order_code])).c + 1;
+      return null;
+    },
+    async afterWrite(b) {                                            // an approved layout releases the order to production
+      if (b.status === 'Approved' && !(await db.get('SELECT 1 x FROM production WHERE order_code=?', [b.order_code]))) {
+        const o = await db.get('SELECT product FROM orders WHERE code=?', [b.order_code]);
+        await db.run("INSERT INTO production(order_code,description,stage,priority,scheduled_date) VALUES(?,?,'Queued','Normal',?)", [b.order_code, (o && o.product) || b.product || '', today()]);
+      }
+      return null;
+    }
   });
 };

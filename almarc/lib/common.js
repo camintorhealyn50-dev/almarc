@@ -4,15 +4,14 @@ const db = require('../db');
 const SESSION_MS = 8 * 3600 * 1000;
 
 // Numeric fields that can never be negative (checked on every create/update)
-const NUM = ['qty', 'amount', 'on_hand', 'reorder_level', 'cost', 'total', 'paid', 'material_qty', 'agreed_price', 'units_per_purchase'];
+const NUM = ['qty', 'amount', 'on_hand', 'reorder_level', 'cost', 'total', 'paid', 'material_qty', 'agreed_price', 'units_per_purchase', 'unit_price', 'qty_per_unit', 'qty_received', 'unit_cost', 'lead_time_days'];
 
 // Which modules each role may use
 const ACCESS = {
-  admin: ['orders', 'designs', 'materials', 'production', 'payments', 'deliveries', 'reports', 'users', 'logs'],
-  sales: ['orders', 'payments', 'deliveries', 'reports'],
-  designer: ['designs', 'orders'],
-  inventory: ['materials'],
-  operator: ['production', 'orders']
+  // Administrator (owner/manager): everything except Design Approval (done by staff)
+  admin: ['orders', 'materials', 'production', 'payments', 'deliveries', 'reports', 'users', 'logs', 'products', 'product_materials', 'suppliers', 'stock_in', 'usage'],
+  // Staff User: the daily work (orders, designs, inventory and stock-in, production, payments, pickup/delivery)
+  staff: ['orders', 'designs', 'materials', 'production', 'payments', 'deliveries', 'suppliers', 'stock_in', 'usage', 'logs']
 };
 
 const nowStr = () => new Date(Date.now() + 288e5).toISOString().slice(0, 16).replace('T', ' ');

@@ -7,30 +7,16 @@
 </head>
 <body>
 <div id="login">
-  <div class="lg-left">
-    <svg class="lg-mark" viewBox="0 0 60 60" width="60" height="60" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="30" cy="30" r="18"/><path d="M30 2v56M2 30h56"/></svg>
-    <div class="cmy"><i class="c"></i><i class="m"></i><i class="y"></i></div>
-    <div class="lg-text">
-      <div class="lg-brand">ALMARC<small>PRINT SHOP</small></div>
-      <h1>Every order, every sheet, every stage, in one place.</h1>
-      <p>Integrated Order, Inventory, and Production Management System</p>
-      <ul><li><b class="c"></b>Orders &amp; design approval</li><li><b class="m"></b>Inventory &amp; production tracking</li><li><b class="y"></b>Payments &amp; delivery</li></ul>
-    </div>
-  </div>
-  <div class="lg-right">
-    <div class="lg-card" id="lgcard" data-mode="admin">
-      <h2 id="lg_title">Administrator sign in</h2>
-      <p class="sub">Choose how you are signing in, then enter your account.</p>
-      <div class="seg"><button id="t_admin" class="on" onclick="lgMode('admin')">&#128737; Administrator</button><button id="t_staff" onclick="lgMode('staff')">&#128100; Staff User</button></div>
-      <div class="lg-info" id="lg_info"></div>
-      <label for="email">Email</label>
-      <input id="email" autocomplete="username">
-      <label for="password">Password</label>
-      <div class="pw"><input id="password" type="password" autocomplete="current-password"><button type="button" onclick="lgShow()" id="lg_show">Show</button></div>
-      <button class="btn lg-btn" id="lg_btn" onclick="login()">Sign in as Administrator</button>
-      <p id="err" class="err"></p>
-      <small class="lg-foot">&copy; Almarc Print Shop &middot; Padada</small>
-    </div>
+  <div class="card login-card">
+    <div class="brand dark">ALMARC<small>PRINT SHOP</small></div>
+    <p class="sub">Integrated Order, Inventory, and Production Management System</p>
+    <div class="tabs2"><button id="as_admin" class="on" onclick="pickAs('admin')">🛡 Administrator</button><button id="as_staff" onclick="pickAs('staff')">👤 Staff User</button></div>
+    <p id="as_note" class="note">Full access: price list, reports, users, activity log, and backups.</p>
+    <input id="email" placeholder="Email" autocomplete="username">
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+    <button class="btn" onclick="login()">Sign in</button>
+    <p id="err" class="err"></p>
+    <a href="/track.html" class="tracklink">Customer? Track your order</a>
   </div>
 </div>
 <div id="app" hidden>

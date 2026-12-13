@@ -7,7 +7,7 @@ const router = express.Router();
 const fails = new Map();
 
 router.post('/login', wrap(async (req, res) => {
-  const { email, password } = req.body || {};
+  const { email, password, as } = req.body || {};
   const key = req.ip + '|' + String(email).toLowerCase();
   const f = fails.get(key) || { n: 0, t: Date.now() };
   if (Date.now() - f.t > 600000) { f.n = 0; f.t = Date.now(); }
@@ -17,6 +17,7 @@ router.post('/login', wrap(async (req, res) => {
     f.n++; fails.set(key, f); await log(String(email), 'Failed login', 'auth', req.ip);
     return res.status(401).json({ error: 'Invalid email or password' });
   }
+  if (as && (as === 'admin') !== (u.role === 'admin')) return res.status(403).json({ error: `This is ${u.role === 'admin' ? 'an Administrator' : 'a Staff User'} account. Choose the ${u.role === 'admin' ? 'Administrator' : 'Staff User'} tab.` });
   fails.delete(key);
   const token = crypto.randomBytes(24).toString('hex');
   await db.run('DELETE FROM sessions WHERE created<?', [Date.now() - SESSION_MS]);

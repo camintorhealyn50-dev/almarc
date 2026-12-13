@@ -5,7 +5,10 @@ module.exports = app => {
   // Order and material lists for the "Order No." / "Material" dropdowns
   app.get('/api/lookup', wrap(async (req, res) => res.json({
     orders: await db.all('SELECT code,customer,product,amount FROM orders ORDER BY id DESC'),
-    materials: await db.all('SELECT id,name,unit,on_hand FROM materials ORDER BY name')
+    materials: await db.all('SELECT id,name,unit,on_hand,supplier_id FROM materials ORDER BY name'),
+    products: await db.all("SELECT id,name,unit,unit_price,status FROM products ORDER BY name"),
+    suppliers: await db.all('SELECT id,name,lead_time_days FROM suppliers ORDER BY name'),
+    customers: await db.all('SELECT name,contact_no,messenger_name,email,organization,address FROM customers ORDER BY name')
   })));
 
   // Notifications shown for the modules the user is allowed to see

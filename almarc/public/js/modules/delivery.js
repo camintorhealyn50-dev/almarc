@@ -3,7 +3,7 @@
   const STATUS = ['Scheduled', 'Preparing', 'Ready', 'Out for Delivery', 'Completed'];
 
   MODULES.deliveries = {
-    label: 'Delivery',
+    label: 'Pickup / Delivery',
     sub: 'Organize pickup and delivery schedules and update fulfillment status.',
     fields: [
       ['order_code', 'Order No.', 'order'], ['recipient', 'Recipient', 'text'], ['type', 'Fulfillment', 'select', ['Pickup', 'Delivery']], ['schedule', 'Schedule', 'date'],
