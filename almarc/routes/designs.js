@@ -40,9 +40,15 @@ module.exports = app => {
       return null;
     },
     async afterWrite(b) {                                            // an approved layout releases the order to production
-      if (b.status === 'Approved' && !(await db.get('SELECT 1 x FROM production WHERE order_code=?', [b.order_code]))) {
-        const o = await db.get('SELECT product FROM orders WHERE code=?', [b.order_code]);
-        await db.run("INSERT INTO production(order_code,description,stage,priority,scheduled_date) VALUES(?,?,'Queued','Normal',?)", [b.order_code, (o && o.product) || b.product || '', today()]);
+      if (b.status === 'Approved') {
+        const o = await db.get('SELECT id,code,track_code,product FROM orders WHERE code=?', [b.order_code]);
+        if (o) {
+          const it = await db.get('SELECT product,size FROM order_items WHERE order_id=? ORDER BY id LIMIT 1', [o.id]);
+          const desc = [(it && it.product) || o.product || b.product || '', it && it.size].filter(Boolean).join(' ');
+          const job = await db.get('SELECT id FROM production WHERE order_code=? ORDER BY id LIMIT 1', [o.code]);
+          if (job) await db.run("UPDATE production SET track_code=?, description=CASE WHEN COALESCE(description,'')='' THEN ? ELSE description END WHERE id=?", [o.track_code, desc, job.id]);
+          else await db.run("INSERT INTO production(track_code,order_code,description,stage,priority,scheduled_date) VALUES(?,?,?,'Queued','Normal',?)", [o.track_code, o.code, desc, today()]);
+        }
       }
       return null;
     }

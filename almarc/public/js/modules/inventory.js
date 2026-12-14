@@ -45,7 +45,7 @@
   MODULES.product_materials = {
     label: 'Material Formulas', parent: 'materials',
     sub: 'What each product consumes. When a production job is marked Done, the materials listed here are deducted automatically.',
-    toolbar: () => back + (can('products') ? '<button class="btn ghost" onclick="go(\'products\')">🏷 Price List</button>' : ''),
+    toolbar: () => back + (can('products') ? '<button class="btn ghost" onclick="go(\'products\')">🏷 Products &amp; Services</button>' : ''),
     fields: [['product_id', 'Product', 'product'], ['material_id', 'Material', 'material'], ['basis', 'Consumed', 'select', ['per_sqft', 'per_piece']], ['qty_per_unit', 'Quantity per sq ft / per piece (in stock unit)', 'number']],
     stats: [['Formulas', R => R.length, () => true]]
   };

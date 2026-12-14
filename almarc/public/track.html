@@ -34,7 +34,8 @@ document.getElementById('f').onsubmit=async e=>{
   out.innerHTML=`<p class="big">${esc(d.code)} · ${esc(d.status)}</p>
   <div class="steps">${STEPS.map((s,k)=>`<div class="st ${k<=i?'on':''}"><i></i>${s}</div>`).join('')}</div>
   <div class="row"><span>Hi</span><b>${esc(d.customer)}</b></div>
-  ${d.items.map(x=>`<div class="row"><span>${esc(x.product)}</span><b>× ${esc(x.qty)}</b></div>`).join('')}
+  ${d.track_code?`<div class="row"><span>Tracking code</span><b>${esc(d.track_code)}</b></div>`:''}
+  ${d.items.map(x=>`<div class="row"><span>${esc(x.product)}${x.size?' · '+esc(x.size):''}</span><b>× ${esc(x.qty)}</b></div>`).join('')}
   ${d.production?`<div class="row"><span>Production</span><b>${esc(d.production)}</b></div>`:''}
   ${d.delivery?`<div class="row"><span>Pickup / Delivery</span><b>${esc(d.delivery)}</b></div>`:''}
   ${d.due_date?`<div class="row"><span>Due date</span><b>${esc(d.due_date)}</b></div>`:''}

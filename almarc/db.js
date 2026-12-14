@@ -6,6 +6,7 @@
 const mysql = require('mysql2/promise');
 const crypto = require('crypto');
 const cfg = require('./config');
+const { abbr, makeTrackCode } = require('./lib/codes');
 
 const ENGINE = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
 
@@ -16,13 +17,13 @@ const TABLES = {
     status VARCHAR(20) DEFAULT 'Active', last_active VARCHAR(20), salt VARCHAR(32), password VARCHAR(128), must_change TINYINT DEFAULT 0
   )${ENGINE}`,
   orders: `CREATE TABLE IF NOT EXISTS orders (
-    id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(30), customer VARCHAR(150), product VARCHAR(150), qty INT, amount DOUBLE,
+    id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(30), track_code VARCHAR(60), customer VARCHAR(150), product VARCHAR(150), qty INT, amount DOUBLE,
     order_date VARCHAR(20), due_date VARCHAR(20), status VARCHAR(30) DEFAULT 'Pending',
     material_id INT NULL, material_qty DOUBLE NULL, deducted TINYINT DEFAULT 0,
     contact VARCHAR(60), organization VARCHAR(150), address VARCHAR(255)
   )${ENGINE}`,
   order_items: `CREATE TABLE IF NOT EXISTS order_items (
-    id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product VARCHAR(150), width_ft DOUBLE, height_ft DOUBLE, qty INT,
+    id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product VARCHAR(150), size VARCHAR(40), width_ft DOUBLE, height_ft DOUBLE, qty INT,
     specs VARCHAR(255), unit_price DOUBLE, line_total DOUBLE, material_id INT NULL
   )${ENGINE}`,
   designs: `CREATE TABLE IF NOT EXISTS designs (
@@ -39,7 +40,7 @@ const TABLES = {
     id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), material_id INT, qty_used DOUBLE, date_used VARCHAR(20)
   )${ENGINE}`,
   production: `CREATE TABLE IF NOT EXISTS production (
-    id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), description VARCHAR(255), stage VARCHAR(30) DEFAULT 'Queued', assigned_to VARCHAR(100),
+    id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), track_code VARCHAR(60), description VARCHAR(255), stage VARCHAR(30) DEFAULT 'Queued', assigned_to VARCHAR(100),
     scheduled_date VARCHAR(20), priority VARCHAR(10) DEFAULT 'Normal'
   )${ENGINE}`,
   payments: `CREATE TABLE IF NOT EXISTS payments (
@@ -48,7 +49,7 @@ const TABLES = {
     reference_no VARCHAR(60), verification_status VARCHAR(20) DEFAULT 'Pending'
   )${ENGINE}`,
   deliveries: `CREATE TABLE IF NOT EXISTS deliveries (
-    id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), recipient VARCHAR(150), \`type\` VARCHAR(20), \`schedule\` VARCHAR(20),
+    id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), track_code VARCHAR(60), recipient VARCHAR(150), \`type\` VARCHAR(20), \`schedule\` VARCHAR(20),
     contact VARCHAR(50), address VARCHAR(255), status VARCHAR(30) DEFAULT 'Scheduled'
   )${ENGINE}`,
   logs: `CREATE TABLE IF NOT EXISTS logs (
@@ -62,7 +63,8 @@ const TABLES = {
     id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(150), contact_no VARCHAR(60), lead_time_days INT DEFAULT 0
   )${ENGINE}`,
   products: `CREATE TABLE IF NOT EXISTS products (
-    id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(150), unit VARCHAR(20) DEFAULT 'per_piece', unit_price DOUBLE DEFAULT 0, status VARCHAR(20) DEFAULT 'Active'
+    id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(150), code VARCHAR(10), size VARCHAR(40),
+    unit VARCHAR(20) DEFAULT 'per_piece', unit_price DOUBLE DEFAULT 0, status VARCHAR(20) DEFAULT 'Active'
   )${ENGINE}`,
   product_materials: `CREATE TABLE IF NOT EXISTS product_materials (
     id INT AUTO_INCREMENT PRIMARY KEY, product_id INT, material_id INT, basis VARCHAR(20) DEFAULT 'per_sqft', qty_per_unit DOUBLE DEFAULT 0
@@ -137,7 +139,10 @@ db.init = async () => {
     ['materials', 'supplier_id INT NULL'], ['material_usage', 'job_id INT NULL'], ['material_usage', 'item_id INT NULL'],
     ['production', 'deducted TINYINT DEFAULT 0'],
     ['designs', 'version_no INT DEFAULT 1'], ['designs', 'approval_proof VARCHAR(255)'], ['designs', 'approval_proof_url VARCHAR(255)'],
-    ['payments', 'reference_no VARCHAR(60)'], ['payments', "verification_status VARCHAR(20) DEFAULT 'Pending'"]]) {
+    ['payments', 'reference_no VARCHAR(60)'], ['payments', "verification_status VARCHAR(20) DEFAULT 'Pending'"],
+    ['orders', 'track_code VARCHAR(60)'], ['order_items', 'size VARCHAR(40)'],
+    ['production', 'track_code VARCHAR(60)'], ['deliveries', 'track_code VARCHAR(60)'],
+    ['products', 'code VARCHAR(10)'], ['products', 'size VARCHAR(40)']]) {
     try { await pool.query(`ALTER TABLE ${t} ADD COLUMN ${col}`); }
     catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
   }
@@ -168,10 +173,13 @@ db.init = async () => {
   }
 
 
-  // Master data added in version 5 (sample values; the owner edits them in the system)
+  // Products & services (sample values; the owner edits them in the system).
+  // Ref Magnets are kept as separate sized/priced products so their size is part of the order and tracking code.
   if (!(await db.get('SELECT COUNT(*) c FROM products')).c) {
-    for (const r of [['Tarpaulin', 'per_sqft', 15], ['PVC ID Card', 'per_piece', 150], ['Lamination', 'per_piece', 150], ['Layout Service', 'per_piece', 150], ['Customized Mug', 'per_piece', 150]])
-      await db.run('INSERT INTO products(name,unit,unit_price) VALUES(?,?,?)', r);
+    for (const r of [['Tarpaulin', 'TA', '', 'per_sqft', 15], ['PVC ID Card', 'PVC', '', 'per_piece', 150], ['Lamination', 'LM', '', 'per_piece', 150],
+      ['Layout Service', 'LY', '', 'per_piece', 150], ['Customized Mug', 'MUG', '', 'per_piece', 150],
+      ['Ref Magnet 2x3', 'RM', '2x3 in', 'per_piece', 35], ['Ref Magnet 3x4', 'RM', '3x4 in', 'per_piece', 50]])
+      await db.run('INSERT INTO products(name,code,size,unit,unit_price) VALUES(?,?,?,?,?)', r);
     // a sample formula is only added when the material is kept in the expected stock unit
     const mat = async (n, unit) => (await db.get('SELECT id FROM materials WHERE name LIKE ? AND unit=?', [n + '%', unit]) || {}).id;
     const prod = async n => (await db.get('SELECT id FROM products WHERE name=?', [n])).id;
@@ -179,6 +187,13 @@ db.init = async () => {
       const mid = await mat(m, u); if (mid) await db.run('INSERT INTO product_materials(product_id,material_id,basis,qty_per_unit) VALUES(?,?,?,?)', [await prod(p), mid, b, q]);
     }
   }
+  // Add the Ref Magnet sizes/prices to databases made by older versions
+  for (const r of [['Ref Magnet 2x3', 'RM', '2x3 in', 'per_piece', 35], ['Ref Magnet 3x4', 'RM', '3x4 in', 'per_piece', 50]])
+    if (!(await db.get('SELECT 1 x FROM products WHERE name=?', [r[0]])))
+      await db.run('INSERT INTO products(name,code,size,unit,unit_price) VALUES(?,?,?,?,?)', r);
+  // Give existing products a short code used by the tracking code
+  for (const p of await db.all("SELECT id,name FROM products WHERE code IS NULL OR code=''"))
+    await db.run('UPDATE products SET code=? WHERE id=?', [abbr(p.name), p.id]);
   // Supplier names typed in older versions become supplier records
   for (const m of await db.all("SELECT id,supplier FROM materials WHERE supplier_id IS NULL AND supplier IS NOT NULL AND supplier<>''")) {
     let s = await db.get('SELECT id FROM suppliers WHERE name=?', [m.supplier]);
@@ -195,6 +210,26 @@ db.init = async () => {
   // Orders made before order items existed get one item built from their old product / qty / amount
   for (const o of await db.all('SELECT id,product,qty,amount FROM orders WHERE id NOT IN (SELECT order_id FROM order_items WHERE order_id IS NOT NULL)'))
     await db.run('INSERT INTO order_items(order_id,product,qty,unit_price,line_total) VALUES(?,?,?,?,?)', [o.id, o.product, o.qty || 1, (o.amount || 0) / (o.qty || 1), o.amount || 0]);
+
+  // Concatenated tracking code on every order: ORD-####-REF-PROD-SIZExQTY
+  for (const o of await db.all("SELECT id,code,customer,product,qty FROM orders WHERE track_code IS NULL OR track_code=''")) {
+    const it = await db.get('SELECT product,size,width_ft,height_ft,qty,product_id FROM order_items WHERE order_id=? ORDER BY id LIMIT 1', [o.id]);
+    const pr = it && it.product_id ? await db.get('SELECT code,size FROM products WHERE id=?', [it.product_id])
+      : it ? await db.get('SELECT code,size FROM products WHERE LOWER(name)=LOWER(?)', [it.product]) : null;
+    const size = (it && it.size) || (it && it.width_ft > 0 && it.height_ft > 0 ? `${it.width_ft}x${it.height_ft} ft` : (pr && pr.size) || '');
+    const track = makeTrackCode({ id: o.id, customer: o.customer, productCode: pr && pr.code, product: (it && it.product) || o.product, size, qty: (it && it.qty) || o.qty });
+    await db.run('UPDATE orders SET track_code=? WHERE id=?', [track, o.id]);
+  }
+  // Existing production and delivery rows follow their order's tracking code
+  await db.run("UPDATE production p JOIN orders o ON o.code=p.order_code SET p.track_code=o.track_code WHERE p.track_code IS NULL OR p.track_code='' OR p.track_code<>o.track_code");
+  await db.run("UPDATE deliveries d JOIN orders o ON o.code=d.order_code SET d.track_code=o.track_code WHERE d.track_code IS NULL OR d.track_code='' OR d.track_code<>o.track_code");
+  // Production states ALL product orders: give any older order a production row
+  const stageOf = s => s === 'Completed' || s === 'Ready' ? 'Done' : s === 'In Production' ? 'Printing' : s === 'For Approval' ? 'Design Prep' : 'Queued';
+  for (const o of await db.all('SELECT o.id,o.code,o.track_code,o.product,o.qty,o.status FROM orders o WHERE NOT EXISTS (SELECT 1 FROM production p WHERE p.order_code=o.code)')) {
+    const it = await db.get('SELECT product,size FROM order_items WHERE order_id=? ORDER BY id LIMIT 1', [o.id]);
+    const desc = [(it && it.product) || o.product, it && it.size].filter(Boolean).join(' ');
+    await db.run('INSERT INTO production(track_code,order_code,description,stage,priority) VALUES(?,?,?,?,?)', [o.track_code, o.code, desc, stageOf(o.status), 'Normal']);
+  }
 
   // Version 5 has two roles only (admin and staff): the older role names become Staff User
   await db.run("UPDATE users SET role='staff' WHERE role NOT IN ('admin','staff')");

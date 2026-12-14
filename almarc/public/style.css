@@ -52,7 +52,7 @@ tr.click:hover td{background:#f4f7fd}.card>div.click:hover,p.click:hover{backgro
 /* order items editor */
 .modal .card.wide{width:min(960px,96vw)}
 .items{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
-.irow{display:grid;grid-template-columns:1.6fr .7fr .7fr .5fr .9fr 1.3fr 1.5fr auto;gap:6px;align-items:center}
+.irow{display:grid;grid-template-columns:1.5fr .6fr .6fr .75fr .5fr .8fr 1.2fr 1.2fr auto;gap:6px;align-items:center}
 .irow input,.irow select{min-width:0;width:100%}
 .i_t{font-size:12px;color:#5a6a85;text-align:right}
 .itotal{margin-left:10px}

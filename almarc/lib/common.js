@@ -9,9 +9,9 @@ const NUM = ['qty', 'amount', 'on_hand', 'reorder_level', 'cost', 'total', 'paid
 // Which modules each role may use
 const ACCESS = {
   // Administrator (owner/manager): everything except Design Approval (done by staff)
-  admin: ['orders', 'materials', 'production', 'payments', 'deliveries', 'reports', 'users', 'logs', 'products', 'product_materials', 'suppliers', 'stock_in', 'usage'],
-  // Staff User: the daily work (orders, designs, inventory and stock-in, production, payments, pickup/delivery)
-  staff: ['orders', 'designs', 'materials', 'production', 'payments', 'deliveries', 'suppliers', 'stock_in', 'usage', 'logs']
+  admin: ['orders', 'materials', 'production', 'print_queue', 'payments', 'deliveries', 'reports', 'users', 'logs', 'products', 'product_materials', 'suppliers', 'stock_in', 'usage'],
+  // Staff User: the daily work (orders, designs, inventory and stock-in, production, print queue, payments, pickup/delivery)
+  staff: ['orders', 'designs', 'materials', 'production', 'print_queue', 'payments', 'deliveries', 'suppliers', 'stock_in', 'usage', 'logs']
 };
 
 const nowStr = () => new Date(Date.now() + 288e5).toISOString().slice(0, 16).replace('T', ' ');

@@ -3,8 +3,8 @@
 // Each module file in js/modules/ registers itself in MODULES.
 
 const ROLE = { admin: 'Administrator', staff: 'Staff User' };
-const ICON = { dashboard:'📊', orders:'🧾', designs:'🎨', materials:'📦', production:'⚙️', payments:'💵', deliveries:'🚚', reports:'📈', users:'👥', logs:'🕵️' };
-const MODULE_ORDER = ['dashboard','orders','designs','materials','production','payments','deliveries','reports','users','logs'];
+const ICON = { dashboard:'📊', orders:'🧾', designs:'🎨', materials:'📦', production:'⚙️', print_queue:'🖨️', payments:'💵', deliveries:'🚚', reports:'📈', users:'👥', logs:'🕵️' };
+const MODULE_ORDER = ['dashboard','orders','designs','materials','production','print_queue','payments','deliveries','reports','users','logs'];
 const MODULES = {};
 const PRETTY = { per_sqft: 'Per sq ft', per_piece: 'Per piece' };
 const PER = 10;
@@ -137,7 +137,7 @@ async function openModal(id) {
       : type === 'file' ? `<input id="f_${key}" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.ai,.psd">${r[key] ? `<small>Current: ${esc(r[key])}</small>` : ''}`
       : type === 'order' ? `<select id="f_${key}" onchange="fillFromOrder(this.value)"><option value="">— select order —</option>${LK.orders.map(o => `<option value="${esc(o.code)}" ${r[key] === o.code ? 'selected' : ''}>${esc(o.code)} · ${esc(o.customer)}</option>`).join('')}</select>`
       : type === 'material' ? `<select id="f_${key}"><option value="">— none —</option>${LK.materials.map(m => `<option value="${m.id}" ${r[key] === m.id ? 'selected' : ''}>${esc(m.name)} (${m.on_hand} ${esc(m.unit)} left)</option>`).join('')}</select>`
-      : type === 'product' ? `<select id="f_${key}"><option value="">— select product —</option>${LK.products.map(m => `<option value="${m.id}" ${r[key] === m.id ? 'selected' : ''}>${esc(m.name)} (${unitName(m.unit)})</option>`).join('')}</select>`
+      : type === 'product' ? `<select id="f_${key}"><option value="">— select product —</option>${LK.products.map(m => `<option value="${m.id}" ${r[key] === m.id ? 'selected' : ''}>${esc(m.name)}${m.size ? ' · ' + esc(m.size) : ''} (${unitName(m.unit)})</option>`).join('')}</select>`
       : type === 'supplier' ? `<select id="f_${key}"><option value="">— none —</option>${LK.suppliers.map(m => `<option value="${m.id}" ${r[key] === m.id ? 'selected' : ''}>${esc(m.name)} (lead time ${m.lead_time_days || 0} days)</option>`).join('')}</select>`
       : type === 'select' ? `<select id="f_${key}">${opts.map(o => `<option value="${o}" ${(r[key] || (key === 'status' && !id ? opts[0] : '')) === o ? 'selected' : ''}>${key === 'role' ? ROLE[o] : unitName(o)}</option>`).join('')}</select>`
       : `<input id="f_${key}" type="${type}" value="${type === 'password' ? '' : esc(r[key])}">`) + '</div>').join('');
@@ -157,24 +157,29 @@ async function openModal(id) {
   }
   $('#modal').hidden = false;
 }
-// One row of the order items editor: product (from the price list), size (ft), quantity, unit price, specifications.
+// One row of the order items editor: product/service, size, quantity, unit price, specifications.
 // The line total is the automatic quotation: price x width x height x quantity for "per sq ft" products, otherwise price x quantity.
 const findProduct = name => LK.products.find(p => p.name.toLowerCase() === String(name || '').trim().toLowerCase() && p.status === 'Active');
 const lineTotal = (p, w, h, q, price) => (p && p.unit === 'per_sqft' ? w * h * q * price : q * price);
 function addItem(i = {}) {
   const d = document.createElement('div'); d.className = 'irow';
   const v = x => esc(i[x] ?? '');
-  d.innerHTML = `<input class="i_product" list="plist" placeholder="Product (pick from price list)" value="${v('product')}">
+  d.innerHTML = `<input class="i_product" list="plist" placeholder="Product / service" value="${v('product')}">
     <input class="i_w" type="number" min="0" step="any" placeholder="Width ft" value="${v('width_ft')}">
     <input class="i_h" type="number" min="0" step="any" placeholder="Height ft" value="${v('height_ft')}">
+    <input class="i_size" placeholder="Size (e.g. 2x3 in)" value="${v('size')}">
     <input class="i_q" type="number" min="1" step="1" placeholder="Qty" value="${v('qty') || 1}">
     <input class="i_p" type="number" min="0" step="any" placeholder="Unit price ₱" value="${v('unit_price')}">
     <input class="i_s" placeholder="Specifications" value="${v('specs')}">
     <span class="i_t"></span>
     <button type="button" class="link" title="Remove item" onclick="this.parentNode.remove();itemTotal()">✕</button>`;
   d.oninput = e => {
-    if (e.target.classList.contains('i_product')) {                      // choosing a product fills in its listed price
-      const p = findProduct(e.target.value); if (p) d.querySelector('.i_p').value = p.unit_price;
+    if (e.target.classList.contains('i_product')) {                      // choosing a product fills in its listed price and size
+      const p = findProduct(e.target.value);
+      if (p) {
+        d.querySelector('.i_p').value = p.unit_price;
+        if (!d.querySelector('.i_size').value) d.querySelector('.i_size').value = p.size || '';
+      }
     }
     itemTotal();
   };
@@ -185,7 +190,8 @@ function addItem(i = {}) {
 function itemRows() {
   return [...document.querySelectorAll('.items .irow')].map(d => {
     const name = d.querySelector('.i_product').value.trim(), p = findProduct(name);
-    return { product: name, product_id: p ? p.id : null, width_ft: Number(d.querySelector('.i_w').value) || 0, height_ft: Number(d.querySelector('.i_h').value) || 0,
+    return { product: name, product_id: p ? p.id : null, size: d.querySelector('.i_size').value.trim(),
+      width_ft: Number(d.querySelector('.i_w').value) || 0, height_ft: Number(d.querySelector('.i_h').value) || 0,
       qty: Number(d.querySelector('.i_q').value) || 0, unit_price: Number(d.querySelector('.i_p').value) || 0, specs: d.querySelector('.i_s').value.trim() };
   }).filter(i => i.product);
 }

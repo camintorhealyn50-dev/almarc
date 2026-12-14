@@ -1,14 +1,18 @@
-// Price list (products / services) and the material formula of each product. Tables: products, product_materials
+// Products & Services (the price list) and the material formula of each product. Tables: products, product_materials
 const crud = require('../lib/crud');
 const { db } = require('../lib/common');
+const { abbr } = require('../lib/codes');
 
 module.exports = app => {
   crud(app, 'products', {
-    cols: ['name', 'unit', 'unit_price', 'status'],
+    cols: ['name', 'code', 'size', 'unit', 'unit_price', 'status'],
     required: ['name'],
     async validate(b, id) {
       if (!['per_sqft', 'per_piece'].includes(b.unit)) return 'Unit must be per sq ft or per piece';
       if (await db.get('SELECT 1 x FROM products WHERE LOWER(name)=LOWER(?) AND id<>?', [b.name, id || 0])) return 'That product is already in the price list';
+      // Short code used in the tracking code, e.g. Ref Magnets -> RM
+      b.code = String(b.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || abbr(b.name);
+      b.size = String(b.size || '').trim();
       return null;
     },
     async beforeDelete(id) { await db.run('DELETE FROM product_materials WHERE product_id=?', [id]); return null; }

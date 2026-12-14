@@ -10,14 +10,14 @@ CREATE TABLE IF NOT EXISTS users (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS orders (
-  id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(30), customer VARCHAR(150), product VARCHAR(150), qty INT, amount DOUBLE,
+  id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(30), track_code VARCHAR(60), customer VARCHAR(150), product VARCHAR(150), qty INT, amount DOUBLE,
   order_date VARCHAR(20), due_date VARCHAR(20), status VARCHAR(30) DEFAULT 'Pending',
   material_id INT NULL, material_qty DOUBLE NULL, deducted TINYINT DEFAULT 0,
   contact VARCHAR(60), organization VARCHAR(150), address VARCHAR(255)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS order_items (
-  id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product VARCHAR(150), width_ft DOUBLE, height_ft DOUBLE, qty INT,
+  id INT AUTO_INCREMENT PRIMARY KEY, order_id INT, product VARCHAR(150), size VARCHAR(40), width_ft DOUBLE, height_ft DOUBLE, qty INT,
   specs VARCHAR(255), unit_price DOUBLE, line_total DOUBLE, material_id INT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS material_usage (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS production (
-  id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), description VARCHAR(255), stage VARCHAR(30) DEFAULT 'Queued', assigned_to VARCHAR(100),
+  id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), track_code VARCHAR(60), description VARCHAR(255), stage VARCHAR(30) DEFAULT 'Queued', assigned_to VARCHAR(100),
   scheduled_date VARCHAR(20), priority VARCHAR(10) DEFAULT 'Normal'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS payments (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS deliveries (
-  id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), recipient VARCHAR(150), \`type\` VARCHAR(20), \`schedule\` VARCHAR(20),
+  id INT AUTO_INCREMENT PRIMARY KEY, order_code VARCHAR(30), track_code VARCHAR(60), recipient VARCHAR(150), \`type\` VARCHAR(20), \`schedule\` VARCHAR(20),
   contact VARCHAR(50), address VARCHAR(255), status VARCHAR(30) DEFAULT 'Scheduled'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS suppliers (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS products (
-  id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(150), unit VARCHAR(20) DEFAULT 'per_piece', unit_price DOUBLE DEFAULT 0, status VARCHAR(20) DEFAULT 'Active'
+  id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(150), code VARCHAR(10), size VARCHAR(40),
+  unit VARCHAR(20) DEFAULT 'per_piece', unit_price DOUBLE DEFAULT 0, status VARCHAR(20) DEFAULT 'Active'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS product_materials (
@@ -106,3 +107,9 @@ ALTER TABLE designs ADD COLUMN approval_proof VARCHAR(255);
 ALTER TABLE designs ADD COLUMN approval_proof_url VARCHAR(255);
 ALTER TABLE payments ADD COLUMN reference_no VARCHAR(60);
 ALTER TABLE payments ADD COLUMN verification_status VARCHAR(20) DEFAULT 'Pending';
+ALTER TABLE orders ADD COLUMN track_code VARCHAR(60);
+ALTER TABLE order_items ADD COLUMN size VARCHAR(40);
+ALTER TABLE production ADD COLUMN track_code VARCHAR(60);
+ALTER TABLE deliveries ADD COLUMN track_code VARCHAR(60);
+ALTER TABLE products ADD COLUMN code VARCHAR(10);
+ALTER TABLE products ADD COLUMN size VARCHAR(40);
