@@ -15,6 +15,7 @@ module.exports = app => crud(app, 'users', {
   required: ['name', 'email', 'role'],
   listExtra: ',last_active',
   async validate(b, id) {
+    if (!['admin', 'staff'].includes(b.role)) return 'Role must be Administrator or Staff User';
     if (!/^\S+@\S+$/.test(b.email)) return 'Enter a valid email address';
     if (b.password && b.password.length < 6) return 'Password must be at least 6 characters';
     if (!id && !b.password) return 'Password is required for a new user';

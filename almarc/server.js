@@ -12,11 +12,14 @@ app.use(express.json({ limit: '15mb' }));
 fs.mkdirSync('uploads', { recursive: true });
 app.use(express.static('public'));
 
+// Public order tracking for customers (no login)
+require('./routes/track')(app);
+
 // Login + login check (everything registered after this requires a valid session)
 app.use('/api', require('./routes/auth'));
 
 // One file per module
-['shared', 'dashboard', 'orders', 'designs', 'inventory', 'production', 'payments', 'delivery', 'reports', 'users', 'logs']
+['shared', 'dashboard', 'orders', 'designs', 'inventory', 'suppliers', 'products', 'stock_in', 'usage', 'production', 'payments', 'delivery', 'reports', 'users', 'logs']
   .forEach(name => require('./routes/' + name)(app));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Unknown module' }));

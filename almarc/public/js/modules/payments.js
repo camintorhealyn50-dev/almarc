@@ -1,4 +1,4 @@
-
+// Payments module
 (() => {
   MODULES.payments = {
     label: 'Payments',
@@ -15,12 +15,6 @@
     extra: [
       { head: 'Balance', cell: r => peso(r.total - r.paid) },
       { head: 'Status', cell: r => badge(r.paid >= r.total ? 'Paid' : r.paid > 0 ? 'Partial' : 'Unpaid') }],
-    // GCash Reference No. only shows when the method is GCash
-    onForm() {
-      const m = $('#f_method'), ref = $('#f_reference_no'), box = ref.parentNode;
-      const sync = () => { const g = m.value === 'GCash'; box.hidden = !g; if (!g) ref.value = ''; };
-      m.onchange = sync; sync();
-    },
     onOrderPick(o, set) { set('customer', o.customer); set('total', o.amount); }
   };
 })();

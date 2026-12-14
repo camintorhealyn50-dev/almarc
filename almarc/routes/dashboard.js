@@ -11,7 +11,7 @@ module.exports = app => {
       lowStock: lowItems.length,
       lowItems,
       recent: await db.all('SELECT id,code,customer,product,due_date,status FROM orders ORDER BY id DESC LIMIT 5'),
-      queue: await db.all("SELECT order_code,description,stage FROM production WHERE stage<>'Done' ORDER BY id DESC LIMIT 4")
+      queue: await db.all("SELECT p.order_code,p.description,p.stage,p.priority,p.scheduled_date,(SELECT o.due_date FROM orders o WHERE o.code=p.order_code) due_date FROM production p WHERE p.stage<>'Done' ORDER BY (p.priority='Rush') DESC, due_date IS NULL, due_date, p.id LIMIT 6")
     });
   }));
 };

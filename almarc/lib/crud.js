@@ -3,7 +3,8 @@
 //   cols          columns saved to the table
 //   required      columns that must not be empty
 //   validate      async (b, id) => error message or null   (module-specific rules)
-//   beforeCreate  async (b) => void                         (e.g. auto-generate a code)
+//   beforeCreate  async (b, req) => void                    (e.g. auto-generate a code)
+//   addOnly       true = records can be added but never edited or deleted (audit trail, e.g. stock-in)
 //   insert        async (b) => { insertId }                 (replace the default INSERT)
 //   afterUpdate   async (b, id) => void                     (extra work after the UPDATE)
 //   afterWrite    async (b, id) => warning or null          (business rules after create/update)
@@ -25,9 +26,9 @@ module.exports = function crud(app, table, o) {
 
   // Role check: writers = roles that own this module; everyone who can see orders may read orders
   r.use((req, res, next) => {
-    // Designers and operators can open orders but only the owner and sales staff can change them
-    const canWrite = ACCESS[req.user.role].includes(table) && !(table === 'orders' && !['admin', 'sales'].includes(req.user.role));
+    const canWrite = ACCESS[req.user.role].includes(table);
     if (req.method === 'GET' ? !(canWrite || table === 'orders') : !canWrite) return res.status(403).json({ error: 'Access denied' });
+    if (o.addOnly && (req.method === 'PUT' || req.method === 'DELETE')) return res.status(403).json({ error: 'These records cannot be changed or deleted' });
     next();
   });
 
@@ -39,7 +40,7 @@ module.exports = function crud(app, table, o) {
     const b = req.body || {};
     const err = await validate(b); if (err) return res.status(400).json({ error: err });
     try {
-      if (o.beforeCreate) await o.beforeCreate(b);
+      if (o.beforeCreate) await o.beforeCreate(b, req);
       const info = o.insert ? await o.insert(b)
         : await db.run(`INSERT INTO ${table}(${cols.map(q).join(',')}) VALUES(${cols.map(() => '?').join(',')})`, cols.map(c => b[c] ?? null));
       const id = Number(info.insertId);

@@ -4,7 +4,7 @@ Node.js + Express + **MySQL** (mysql2). Connects to your installed MySQL Server;
 ## Run
 1. Install Node.js LTS (nodejs.org). Make sure your MySQL Server is running (Windows: Win+R > services.msc > MySQL80 > Start).
 2. Copy `.env.example` to `.env` and write your MySQL password: DB_PASSWORD=your_password
-   (also change DB_USER / DB_PORT / DB_HOST only if yours are not root / 3307 / localhost).
+   (also change DB_USER / DB_PORT / DB_HOST only if yours are not root / 3306 / localhost).
 3. In the VS Code terminal, inside this folder:
    npm install
    npm start
@@ -13,36 +13,30 @@ Node.js + Express + **MySQL** (mysql2). Connects to your installed MySQL Server;
 5. Optional: `database/almarc_schema.sql` is the empty table structure (run it in MySQL Workbench, or use it for the paper/ERD).
 
 ## Logins (the system forces a password change on first login)
-- admin@almarc.local / admin123      (Administrator: all modules)
-- sales@almarc.local / sales123      (Orders, Payments, Pickup)
-- design@almarc.local / design123    (Design Approval, Orders)
-- stock@almarc.local / stock123      (Inventory)
-- production@almarc.local / prod123  (Production, Orders)
+Two roles only. On the login page pick the tab that matches the account.
+- admin@almarc.local / admin123   (Administrator: Dashboard, Orders + Price List, Inventory + Material Formulas, Production, Payments, Pickup/Delivery, Sales Reports, Users, Activity Log, backups; no Design Approval)
+- staff@almarc.local / staff1234  (Staff User: Orders, Design Approval, Inventory with Stock-in/Suppliers/Usage Log, Production, Payments, Pickup/Delivery, Activity Log)
+The Administrator can add more Staff User accounts in the Users module. Accounts of older versions (sales, designer, inventory, operator) become Staff User automatically.
 
 ## Features
-- 10 modules from the Figma design with role-based access
-- Dashboard; Sales Reports (daily or monthly, Owner and Sales only) with orders, payments received, outstanding balances, print/PDF; CSV export
-- Order numbers and payment references auto-generated
-- Orders have customer details (contact, organization, address) and several order items (product, size in feet, quantity, unit price, specifications, material); status can be "Outsourced to branch"
-- Only Owner and Sales can add or change orders; Designer and Operator can view them
-- Design Approval records revision notes, agreed price, approval date and approval method
+- Modules: Dashboard, Orders, Design Approval (Staff User only), Inventory, Production, Payments, Pickup/Delivery, Sales Reports, Users, Activity Log; CSV export
+- **Price List** (Orders page, administrator): products with a price per sq ft or per piece. An order item picks a product and the system computes the quotation automatically (width x height x quantity x price for sq ft products, quantity x price for the others)
+- Orders keep customers in a Customers table (name, contact, Messenger name, email, organization, address); typing a known customer fills in the saved details. Order status can be "Outsourced to branch"
+- Design Approval: version number per order (1, 2, 3...), revision notes, agreed price, approval date and method, uploaded layout file (image preview shown in the list) and uploaded proof of customer approval. An approved layout creates a Queued production job
+- Production: scheduled date, Normal/Rush priority; the queue shows Rush jobs first, then the earliest due date; kanban board (drag cards between stages)
+- **Inventory**: stock is kept in the unit it is used in (sq ft, ml, pcs) and also shown in purchase units (rolls, bottles). Stock quantity is typed only once (opening balance); after that it changes through **Stock-in** (adds, logged with date, supplier, user; cannot be edited) and production usage (deducts)
+- **Suppliers** with lead time (days) are linked to materials; **Material Formulas** say what each product consumes (e.g. Tarpaulin: 1 sq ft of tarpaulin and 0.3 ml of cyan ink per sq ft)
+- Stock is deducted automatically **when a production job is marked Done**, using the formulas; every deduction is saved in the Usage Log. Low-stock alert when stock is at or below the reorder level
 - Payments are Cash or GCash; GCash needs a reference number; verification status (Pending / Verified)
-- Production jobs have a scheduled date and Rush priority (rush cards show first)
-- Inventory keeps stock in the unit it is used in (e.g. sq ft) and shows it in purchase units (e.g. rolls); every deduction is saved in the material_usage table
-- Orders, Design Approval, Production, Payments and Pickup are linked by Order No.
-- Inventory is deducted automatically when an order goes In Production (item with a size: width x height x quantity; without a size: quantity)
-- Production kanban board (drag cards between stages)
-- Design file upload (PDF, images, AI, PSD up to 10 MB), saved in /uploads
+- Sales Reports (daily or monthly, administrator only) with orders, payments received, outstanding balances, print/PDF
+- Customer order tracking page (no login): order number + last 4 digits of the contact number
 - Notifications bell: low stock, pending designs, overdue orders, unpaid balances, ready for pickup
-- Search, status filter, pagination, input validation
-- Sessions stored in the database (8 hours), login lockout after 5 failed tries, change password
-- Activity Log (admin): logins, failed logins, and every create/update/delete
+- Search, status filter, pagination, input validation, clickable stat cards and rows
+- Sessions stored in the database (8 hours), login lockout after 5 failed tries, hashed passwords (scrypt), change password; cannot delete yourself or the last active administrator
+- Activity Log (Administrator and Staff User; only the Administrator can download backups): logins, failed logins, and every create/update/delete
 - Backups: automatic every 12+ hours (backups/ folder) and a Download Backup button
-- Default passwords must be changed at first login
-- Uploaded design files are only opened by logged-in users
-- Clickable everywhere: stat cards filter the table, table rows open for editing, column headers sort, Order No. opens that order, dashboard/report items jump to their module, logo goes home, avatar menu, Esc / click outside closes dialogs
-- See DEPLOY.md for running it in the shop (LAN) or online
-- Hashed passwords; cannot delete yourself or the last active administrator
+- Design files and approval proofs (PDF, images, AI, PSD up to 10 MB) are saved in /uploads and only opened by logged-in users
+- See DEPLOY.md for running it in the shop (LAN) or online (on an online host, keep uploads and backups on a persistent volume)
 
 Data is stored in the MySQL database `almarc` (see it in MySQL Workbench: connect, then Schemas > almarc > Tables). To reset, drop the `almarc` database and delete the uploads folder, then run npm start again.
 
@@ -55,12 +49,13 @@ database/              almarc_schema.sql (empty table structure)
 lib/
   common.js            roles/access, logging, auto numbers (shared helpers)
   crud.js              standard list / add / edit / delete routes used by the modules
-  stock.js             inventory deduction rule (orders + production)
+  stock.js             inventory deduction rule (production job Done + material formulas)
 routes/                BACKEND - one file per module
   auth.js              login, logout, change password, login check
   shared.js            dropdown lookups + notification bell
   dashboard.js  orders.js  designs.js  inventory.js  production.js
-  payments.js   delivery.js  reports.js  users.js  logs.js
+  payments.js   delivery.js  reports.js  users.js  logs.js  track.js (public order tracking)
+  suppliers.js  products.js (price list + formulas)  stock_in.js  usage.js
 public/
   index.html  style.css
   js/
@@ -69,8 +64,13 @@ public/
     main.js            starts the app (loaded last)
     modules/           FRONTEND - one file per module
       dashboard.js  orders.js  designs.js  inventory.js  production.js
-      payments.js   pickup.js    reports.js  users.js  logs.js
+      payments.js   delivery.js  reports.js  users.js  logs.js
 ```
 To change a module, edit its file in `routes/` (rules, validation) and `public/js/modules/` (columns, labels, screen).
 
-Upgrading an older database: just run npm start. The new columns and the order_items / material_usage tables are added automatically and old orders get one order item each.
+Upgrading an older database: just run npm start. New columns and tables (customers, suppliers, products, product_materials, stock_in) are added automatically; old orders get one order item and a customer record, and supplier names typed in older versions become suppliers.
+
+## Customer order tracking (free notification alternative)
+Customers open `/track.html` (link "Customer? Track your order" on the login page), enter the order number and the last 4 digits of the contact number
+saved in the order, and see the status (Received / In Production / Ready / Completed), production stage, pickup/delivery status, due date, total, paid and balance.
+No login or SMS needed. Wrong tries are limited (10 per 10 minutes per device). Staff must save the customer's contact number in the order.

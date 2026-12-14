@@ -2,7 +2,7 @@
 // A backup is a .sql file: restore it in MySQL Workbench (run the script) or with "mysql almarc < backup.sql".
 const fs = require('fs');
 const path = require('path');
-const { db, log, wrap } = require('../lib/common');
+const { db, ACCESS, log, wrap } = require('../lib/common');
 
 async function backup(prefix) {
   fs.mkdirSync('backups', { recursive: true });
@@ -24,7 +24,7 @@ async function autoBackup() {
 
 module.exports = app => {
   app.get('/api/logs', wrap(async (req, res) => {
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Access denied' });
+    if (!ACCESS[req.user.role].includes('logs')) return res.status(403).json({ error: 'Access denied' });
     res.json(await db.all('SELECT id,`at`,`user`,action,module,detail FROM logs ORDER BY id DESC LIMIT 1000'));
   }));
 

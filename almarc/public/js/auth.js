@@ -1,24 +1,17 @@
 // Login, logout, change password, sidebar menu and the notification bell.
-const LG = {
-  admin: { title: 'Administrator sign in', btn: 'Sign in as Administrator', ph: 'admin@almarc.local', info: 'Full access: orders, inventory, production, payments, delivery, reports, user accounts and activity log.' },
-  staff: { title: 'Staff sign in', btn: 'Sign in as Staff User', ph: 'staff@almarc.local', info: 'Daily work: orders, design approval, production, payments and delivery.' }
-};
-let lgm = 'admin';
-function lgMode(m) {
-  lgm = m; const x = LG[m];
-  $('#lgcard').dataset.mode = m; $('#lg_title').textContent = x.title; $('#lg_btn').textContent = x.btn;
-  $('#email').placeholder = x.ph; $('#lg_info').textContent = x.info; $('#err').textContent = '';
-  $('#t_admin').classList.toggle('on', m === 'admin'); $('#t_staff').classList.toggle('on', m === 'staff');
+let loginAs = 'admin';
+function pickAs(a) {
+  loginAs = a; $('#as_admin').classList.toggle('on', a === 'admin'); $('#as_staff').classList.toggle('on', a === 'staff'); $('#err').textContent = '';
+  const A = a === 'admin';
+  $('#as_note').textContent = A ? 'Full access: orders, inventory, production, payments, delivery, reports, user accounts and activity log.' : 'Daily work: orders, design approval, inventory, production, payments, pickup/delivery, and activity log.';
+  $('#email').placeholder = A ? 'admin@almarc.local' : 'staff@almarc.local';
+  $('#lg_title').textContent = A ? 'Administrator sign in' : 'Staff User sign in';
+  $('#lg_btn').textContent = A ? 'Sign in as Administrator' : 'Sign in as Staff User';
 }
-function lgShow() { const p = $('#password'); p.type = p.type === 'password' ? 'text' : 'password'; $('#lg_show').textContent = p.type === 'password' ? 'Show' : 'Hide'; }
-lgMode('admin');
+function togglePw() { const p = $('#password'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('#pwshow').textContent = show ? 'Hide' : 'Show'; }
 async function login() {
   try {
-    const d = await api('login', 'POST', { email: $('#email').value, password: $('#password').value });
-    if ((lgm === 'admin') !== (d.role === 'admin')) {
-      token = d.token; await api('logout', 'POST').catch(() => {}); token = null;
-      throw new Error(lgm === 'admin' ? 'This account is not an administrator. Use the Staff User tab.' : 'Administrator accounts must use the Administrator tab.');
-    }
+    const d = await api('login', 'POST', { email: $('#email').value, password: $('#password').value, as: loginAs });
     token = d.token; me = d; localStorage.setItem('t', token); localStorage.setItem('me', JSON.stringify(me)); start();
   } catch (e) { $('#err').textContent = e.message; }
 }

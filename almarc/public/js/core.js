@@ -2,10 +2,11 @@
 // that every list-style module (Orders, Payments, Inventory, ...) uses.
 // Each module file in js/modules/ registers itself in MODULES.
 
-const ROLE = { admin: 'Administrator', sales: 'Sales Staff', designer: 'Graphic Designer', inventory: 'Inventory Personnel', operator: 'Printing Operator' };
+const ROLE = { admin: 'Administrator', staff: 'Staff User' };
 const ICON = { dashboard:'📊', orders:'🧾', designs:'🎨', materials:'📦', production:'⚙️', payments:'💵', deliveries:'🚚', reports:'📈', users:'👥', logs:'🕵️' };
 const MODULE_ORDER = ['dashboard','orders','designs','materials','production','payments','deliveries','reports','users','logs'];
 const MODULES = {};
+const PRETTY = { per_sqft: 'Per sq ft', per_piece: 'Per piece' };
 const PER = 10;
 
 // ---- helpers ----
@@ -19,10 +20,10 @@ const initials = n => String(n).split(/\s+/).map(w => w[0]).join('').slice(0, 2)
 const statCard = (l, v, click) => `<div class="stat ${click ? 'click' : ''}" ${click ? `onclick="${click}"` : ''}><small>${l}</small><b>${v}</b></div>`;
 // Can this user open that module?  clk() makes an element clickable only if they can.
 const can = k => k === 'dashboard' || me.allowed.includes(k);
-// Designers and operators can open orders but only the owner and sales staff can add or change them
-const canEdit = k => me.allowed.includes(k) && !(k === 'orders' && !['admin', 'sales'].includes(me.role));
+const canEdit = k => me.allowed.includes(k);
 // Columns shown in the table (a module may list "cols"; the form still shows every field)
 const vf = m => m.fields.filter(x => x[2] !== 'password' && x[2] !== 'items' && (!m.cols || m.cols.includes(x[0])));
+const unitName = v => PRETTY[v] || v;
 const clk = (k, js) => can(k) ? `class="click" onclick="${js}"` : '';
 function badge(v) {
   const t = String(v);
@@ -32,7 +33,7 @@ function badge(v) {
 }
 
 // ---- state ----
-let LK = { orders: [], materials: [] }, token = localStorage.getItem('t'), me = JSON.parse(localStorage.getItem('me') || 'null');
+let LK = { orders: [], materials: [], products: [], suppliers: [], customers: [] }, token = localStorage.getItem('t'), me = JSON.parse(localStorage.getItem('me') || 'null');
 let cur = 'dashboard', rows = [], shown = [], pg = 0, editId = null, statIdx = -1, sortKey = null, sortDir = 1;
 
 async function api(path, method = 'GET', body) {
@@ -48,7 +49,7 @@ async function api(path, method = 'GET', body) {
 // Modules with their own page (Dashboard, Reports) define render(); the rest use the table below.
 function go(k) {
   cur = k; pg = 0; statIdx = -1; sortKey = null; $('#search').value = ''; $('#notes').hidden = true;
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.k === (MODULES[k].parent || k)));
   return (MODULES[k].render || table)(k);
 }
 async function quick(k) { await go(k); openModal(); }
@@ -69,21 +70,23 @@ function sortBy(key) { sortDir = sortKey === key ? -sortDir : 1; sortKey = key; 
 
 // ---- generic table ----
 async function table(k) {
-  const m = MODULES[k], w = canEdit(k) && !m.readOnly;
+  const m = MODULES[k], w = canEdit(k) && !m.readOnly, a = w || (canEdit(k) && m.addOnly && !m.readOnly);
   try { LK = await api('lookup'); rows = await api(k); } catch (e) { $('#view').innerHTML = `<p class="err">${e.message}</p>`; return; }
   const sf = m.fields.find(x => (x[0] === 'status' || x[0] === 'stage') && x[3]);
   $('#view').innerHTML = `<div class="top"><div><h2>${m.label}</h2><p class="sub">${m.sub}</p></div>
     <div class="tools">${sf && !m.board ? `<select id="sf" onchange="pg=0;filter()"><option value="">All statuses</option>${sf[3].map(o => `<option>${o}</option>`).join('')}</select>` : ''}
-    ${m.toolbar || ''}${!m.board ? '<button class="btn ghost" onclick="exportCSV()">⬇ Export</button>' : ''}${w ? '<button class="btn" onclick="openModal()">+ Add New</button>' : ''}</div></div>
+    ${(typeof m.toolbar === 'function' ? m.toolbar() : m.toolbar) || ''}${!m.board ? '<button class="btn ghost" onclick="exportCSV()">⬇ Export</button>' : ''}${a ? '<button class="btn" onclick="openModal()">+ Add New</button>' : ''}</div></div>
     ${m.stats ? `<div class="stats">${m.stats.map(([l, fn, pred], i) => statCard(l, fn(rows), pred ? `pickStat(${i})` : '')).join('')}</div>` : ''}
     ${m.board ? '<div id="board" class="board"></div>' : '<div class="card"><div class="tablewrap"><table id="tbl"></table></div><div id="pager" class="pager"></div></div>'}`;
   draw(rows);
 }
 function cell(x, r) {
   const [key, , type] = x, v = r[key];
-  if (type === 'file') return v && r.file_url ? `<a href="${esc(r.file_url)}?t=${token}" target="_blank">${esc(v)}</a>` : esc(v);
+  if (type === 'file') { const u = r[key === 'file' ? 'file_url' : key + '_url']; if (!(v && u)) return esc(v || '—'); const href = `${esc(u)}?t=${token}`, img = /\.(png|jpe?g|gif|webp)$/i.test(u); return `<a href="${href}" target="_blank" onclick="event.stopPropagation()">${img ? `<img class="thumb" src="${href}" alt=""><br>` : '📄 '}${esc(v)}</a>`; }
   if (type === 'material') return esc((LK.materials.find(m => m.id === v) || {}).name || '—');
-  if (key === 'reference_no' && r.method === 'Cash') return '<span class="muted">N/A</span>';   // cash payments have no GCash reference
+  if (type === 'product') return esc((LK.products.find(m => m.id === v) || {}).name || '—');
+  if (type === 'supplier') return esc((LK.suppliers.find(m => m.id === v) || {}).name || r.supplier || '—');
+  if (v === 'per_sqft' || v === 'per_piece') return unitName(v);
   if (/status|stage/i.test(key)) return badge(v);
   if (/amount|total|paid|cost|price/.test(key)) return peso(v);
   if (key === 'order_code' && v && can('orders')) return `<span class="ref lnk" title="Open this order" onclick="event.stopPropagation();openOrder('${esc(v)}')">#${esc(v)}</span>`;
@@ -95,7 +98,7 @@ function draw(list) {
   shown = list;
   const k = cur, m = MODULES[k];
   if (m.board) return m.drawBoard(list);
-  const f = vf(m), w = canEdit(k) && !m.readOnly, extra = m.extra || [];
+  const f = vf(m), w = canEdit(k) && !m.readOnly && !m.addOnly, extra = m.extra || [];
   const pages = Math.max(1, Math.ceil(list.length / PER)); if (pg >= pages) pg = pages - 1; if (pg < 0) pg = 0;
   const part = list.slice(pg * PER, pg * PER + PER);
   $('#tbl').innerHTML = `<tr>${f.map(x => `<th class="sort" title="Sort" onclick="sortBy('${x[0]}')">${x[1].replace(/ \(.*\)/, '')}${sortKey === x[0] ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}${extra.map(e => `<th>${e.head}</th>`).join('')}${w ? '<th></th>' : ''}</tr>` +
@@ -134,36 +137,67 @@ async function openModal(id) {
       : type === 'file' ? `<input id="f_${key}" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.ai,.psd">${r[key] ? `<small>Current: ${esc(r[key])}</small>` : ''}`
       : type === 'order' ? `<select id="f_${key}" onchange="fillFromOrder(this.value)"><option value="">— select order —</option>${LK.orders.map(o => `<option value="${esc(o.code)}" ${r[key] === o.code ? 'selected' : ''}>${esc(o.code)} · ${esc(o.customer)}</option>`).join('')}</select>`
       : type === 'material' ? `<select id="f_${key}"><option value="">— none —</option>${LK.materials.map(m => `<option value="${m.id}" ${r[key] === m.id ? 'selected' : ''}>${esc(m.name)} (${m.on_hand} ${esc(m.unit)} left)</option>`).join('')}</select>`
-      : type === 'select' ? `<select id="f_${key}">${opts.map(o => `<option value="${o}" ${(r[key] || (key === 'status' && !id ? opts[0] : '')) === o ? 'selected' : ''}>${key === 'role' ? ROLE[o] : o}</option>`).join('')}</select>`
+      : type === 'product' ? `<select id="f_${key}"><option value="">— select product —</option>${LK.products.map(m => `<option value="${m.id}" ${r[key] === m.id ? 'selected' : ''}>${esc(m.name)} (${unitName(m.unit)})</option>`).join('')}</select>`
+      : type === 'supplier' ? `<select id="f_${key}"><option value="">— none —</option>${LK.suppliers.map(m => `<option value="${m.id}" ${r[key] === m.id ? 'selected' : ''}>${esc(m.name)} (lead time ${m.lead_time_days || 0} days)</option>`).join('')}</select>`
+      : type === 'select' ? `<select id="f_${key}">${opts.map(o => `<option value="${o}" ${(r[key] || (key === 'status' && !id ? opts[0] : '')) === o ? 'selected' : ''}>${key === 'role' ? ROLE[o] : unitName(o)}</option>`).join('')}</select>`
       : `<input id="f_${key}" type="${type}" value="${type === 'password' ? '' : esc(r[key])}">`) + '</div>').join('');
+  // Stock quantity of an existing material is not typed in: it changes only through Stock-in and production usage
+  if (cur === 'materials' && id && $('#f_on_hand')) { $('#f_on_hand').disabled = true; $('#f_on_hand').title = 'Use Stock-in to add stock'; }
+  // Typing the name of a known customer fills in the saved contact details
+  if (cur === 'orders' && $('#f_customer')) {
+    $('#f_customer').setAttribute('list', 'clist'); $('#f_customer').insertAdjacentHTML('afterend', `<datalist id="clist">${LK.customers.map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>`);
+    $('#f_customer').addEventListener('change', e => {
+      const c = LK.customers.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase()); if (!c || editId) return;
+      for (const [f, v] of [['contact', c.contact_no], ['messenger_name', c.messenger_name], ['email', c.email], ['organization', c.organization], ['address', c.address]]) if ($('#f_' + f) && !$('#f_' + f).value) $('#f_' + f).value = v || '';
+    });
+  }
   for (const x of MODULES[cur].fields.filter(x => x[2] === 'items')) {          // order items: existing ones, or one row built from an old order
     const list = r[x[0]] && r[x[0]].length ? r[x[0]] : (id && r.product ? [{ product: r.product, qty: r.qty || 1, unit_price: r.qty ? r.amount / r.qty : r.amount }] : [{}]);
     list.forEach(i => addItem(i));
   }
   $('#modal').hidden = false;
-  if (MODULES[cur].onForm) MODULES[cur].onForm();      // optional per-module hook (e.g. show/hide fields)
 }
-// One row of the order items editor: product, size (ft), quantity, unit price, specifications, material
+// One row of the order items editor: product (from the price list), size (ft), quantity, unit price, specifications.
+// The line total is the automatic quotation: price x width x height x quantity for "per sq ft" products, otherwise price x quantity.
+const findProduct = name => LK.products.find(p => p.name.toLowerCase() === String(name || '').trim().toLowerCase() && p.status === 'Active');
+const lineTotal = (p, w, h, q, price) => (p && p.unit === 'per_sqft' ? w * h * q * price : q * price);
 function addItem(i = {}) {
   const d = document.createElement('div'); d.className = 'irow';
   const v = x => esc(i[x] ?? '');
-  d.innerHTML = `<input class="i_product" placeholder="Product (e.g. Tarpaulin)" value="${v('product')}">
+  d.innerHTML = `<input class="i_product" list="plist" placeholder="Product (pick from price list)" value="${v('product')}">
     <input class="i_w" type="number" min="0" step="any" placeholder="Width ft" value="${v('width_ft')}">
     <input class="i_h" type="number" min="0" step="any" placeholder="Height ft" value="${v('height_ft')}">
     <input class="i_q" type="number" min="1" step="1" placeholder="Qty" value="${v('qty') || 1}">
     <input class="i_p" type="number" min="0" step="any" placeholder="Unit price ₱" value="${v('unit_price')}">
     <input class="i_s" placeholder="Specifications" value="${v('specs')}">
-    <select class="i_m"><option value="">Material: none</option>${LK.materials.map(m => `<option value="${m.id}" ${i.material_id === m.id ? 'selected' : ''}>${esc(m.name)} (${m.on_hand} ${esc(m.unit)})</option>`).join('')}</select>
+    <span class="i_t"></span>
     <button type="button" class="link" title="Remove item" onclick="this.parentNode.remove();itemTotal()">✕</button>`;
-  d.oninput = itemTotal; $('.items').appendChild(d); itemTotal();
+  d.oninput = e => {
+    if (e.target.classList.contains('i_product')) {                      // choosing a product fills in its listed price
+      const p = findProduct(e.target.value); if (p) d.querySelector('.i_p').value = p.unit_price;
+    }
+    itemTotal();
+  };
+  $('.items').appendChild(d);
+  if (!$('#plist')) $('.items').insertAdjacentHTML('afterend', `<datalist id="plist">${LK.products.filter(p => p.status === 'Active').map(p => `<option value="${esc(p.name)}">`).join('')}</datalist>`);
+  itemTotal();
 }
 function itemRows() {
-  return [...document.querySelectorAll('.items .irow')].map(d => ({
-    product: d.querySelector('.i_product').value.trim(), width_ft: Number(d.querySelector('.i_w').value) || 0, height_ft: Number(d.querySelector('.i_h').value) || 0,
-    qty: Number(d.querySelector('.i_q').value) || 0, unit_price: Number(d.querySelector('.i_p').value) || 0, specs: d.querySelector('.i_s').value.trim(),
-    material_id: d.querySelector('.i_m').value ? Number(d.querySelector('.i_m').value) : null })).filter(i => i.product);
+  return [...document.querySelectorAll('.items .irow')].map(d => {
+    const name = d.querySelector('.i_product').value.trim(), p = findProduct(name);
+    return { product: name, product_id: p ? p.id : null, width_ft: Number(d.querySelector('.i_w').value) || 0, height_ft: Number(d.querySelector('.i_h').value) || 0,
+      qty: Number(d.querySelector('.i_q').value) || 0, unit_price: Number(d.querySelector('.i_p').value) || 0, specs: d.querySelector('.i_s').value.trim() };
+  }).filter(i => i.product);
 }
-function itemTotal() { const t = itemRows().reduce((s, i) => s + i.qty * i.unit_price, 0); const el = $('#itotal'); if (el) el.textContent = 'Total: ' + peso(t); }
+function itemTotal() {
+  let total = 0;
+  document.querySelectorAll('.items .irow').forEach(d => {
+    const p = findProduct(d.querySelector('.i_product').value), n = c => Number(d.querySelector(c).value) || 0;
+    const t = lineTotal(p, n('.i_w'), n('.i_h'), n('.i_q'), n('.i_p')); total += t;
+    d.querySelector('.i_t').textContent = p ? `${unitName(p.unit)} · ${peso(Math.round(t * 100) / 100)}` : peso(Math.round(t * 100) / 100);
+  });
+  const el = $('#itotal'); if (el) el.textContent = 'Total: ' + peso(Math.round(total * 100) / 100);
+}
 // Picking an order fills in the matching fields; each module says which ones (onOrderPick)
 function fillFromOrder(code) {
   const o = LK.orders.find(x => x.code === code), m = MODULES[cur]; if (!o || editId || !m.onOrderPick) return;
@@ -178,15 +212,16 @@ async function save() {
       if (type === 'items') { body[key] = itemRows(); continue; }
       if (type === 'hidden') continue;                                   // worked out by the server (e.g. order total)
       if (type === 'file') {
-        body[key] = r[key] || ''; body.file_url = r.file_url || null;
+        const uk = key === 'file' ? 'file_url' : key + '_url';
+        body[key] = r[key] || ''; body[uk] = r[uk] || null;
         const f = el.files[0];
         if (f) {
           if (f.size > 10 * 1024 * 1024) throw new Error('File too large (max 10 MB)');
           const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(f); });
           const u = await api('upload', 'POST', { name: f.name, data });
-          body[key] = f.name; body.file_url = u.url;
+          body[key] = f.name; body[uk] = u.url;
         }
-      } else { const v = el.value; body[key] = type === 'number' ? Number(v) : type === 'material' ? (v ? Number(v) : null) : v; }
+      } else { const v = el.value; body[key] = type === 'number' ? Number(v) : ['material', 'product', 'supplier'].includes(type) ? (v ? Number(v) : null) : v; }
     }
     const d = await api(editId ? `${cur}/${editId}` : cur, editId ? 'PUT' : 'POST', body);
     closeModal(); if (d.warning) alert(d.warning); table(cur); notes();

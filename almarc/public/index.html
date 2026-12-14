@@ -7,31 +7,32 @@
 </head>
 <body>
 <div id="login">
-  <div class="lg-left">
-    <svg class="lg-mark" viewBox="0 0 60 60" width="60" height="60" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="30" cy="30" r="18"/><path d="M30 2v56M2 30h56"/></svg>
-    <div class="cmy"><i class="c"></i><i class="m"></i><i class="y"></i></div>
-    <div class="lg-text">
+  <section class="lg-art">
+    <svg class="lg-reg" width="58" height="58" viewBox="0 0 58 58" fill="none" stroke="#cfd8ea" stroke-width="1.2"><circle cx="29" cy="29" r="15"/><path d="M29 2v54M2 29h54"/></svg>
+    <div class="lg-cmy"><i class="c"></i><i class="m"></i><i class="y"></i></div>
+    <div class="lg-copy">
       <div class="lg-brand">ALMARC<small>PRINT SHOP</small></div>
       <h1>Every order, every sheet, every stage, in one place.</h1>
       <p>Integrated Order, Inventory, and Production Management System</p>
-      <ul><li><b class="c"></b>Orders &amp; design approval</li><li><b class="m"></b>Inventory &amp; production tracking</li><li><b class="y"></b>Payments &amp; delivery</li></ul>
+      <ul><li><b style="background:#1aa3e0"></b>Orders &amp; design approval</li><li><b style="background:#e0218a"></b>Inventory &amp; production tracking</li><li><b style="background:#f2e418"></b>Payments &amp; delivery</li></ul>
     </div>
-  </div>
-  <div class="lg-right">
-    <div class="lg-card" id="lgcard" data-mode="admin">
+  </section>
+  <section class="lg-form">
+    <div class="lg-card">
       <h2 id="lg_title">Administrator sign in</h2>
-      <p class="sub">Choose how you are signing in, then enter your account.</p>
-      <div class="seg"><button id="t_admin" class="on" onclick="lgMode('admin')">&#128737; Administrator</button><button id="t_staff" onclick="lgMode('staff')">&#128100; Staff User</button></div>
-      <div class="lg-info" id="lg_info"></div>
+      <p class="lg-sub">Choose how you are signing in, then enter your account.</p>
+      <div class="tabs2"><button id="as_admin" class="on" onclick="pickAs('admin')">🛡 Administrator</button><button id="as_staff" onclick="pickAs('staff')">👤 Staff User</button></div>
+      <p id="as_note" class="note">Full access: orders, inventory, production, payments, delivery, reports, user accounts and activity log.</p>
       <label for="email">Email</label>
-      <input id="email" autocomplete="username">
+      <input id="email" placeholder="admin@almarc.local" autocomplete="username">
       <label for="password">Password</label>
-      <div class="pw"><input id="password" type="password" autocomplete="current-password"><button type="button" onclick="lgShow()" id="lg_show">Show</button></div>
-      <button class="btn lg-btn" id="lg_btn" onclick="login()">Sign in as Administrator</button>
+      <div class="pwbox"><input id="password" type="password" autocomplete="current-password"><button type="button" id="pwshow" onclick="togglePw()">Show</button></div>
+      <button class="btn" id="lg_btn" onclick="login()">Sign in as Administrator</button>
       <p id="err" class="err"></p>
-      <small class="lg-foot">&copy; Almarc Print Shop &middot; Padada</small>
+      <a href="/track.html" class="tracklink">Customer? Track your order</a>
+      <p class="lg-foot">© Almarc Print Shop · Padada</p>
     </div>
-  </div>
+  </section>
 </div>
 <div id="app" hidden>
   <aside>
@@ -73,7 +74,7 @@
 <script src="js/modules/inventory.js"></script>
 <script src="js/modules/production.js"></script>
 <script src="js/modules/payments.js"></script>
-<script src="js/modules/pickup.js"></script>
+<script src="js/modules/delivery.js"></script>
 <script src="js/modules/reports.js"></script>
 <script src="js/modules/users.js"></script>
 <script src="js/modules/logs.js"></script>

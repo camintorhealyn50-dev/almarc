@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Track your order - Almarc Print Shop</title>
+<style>
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:#f4f6fa;color:#1a2238;display:flex;justify-content:center;padding:24px 16px}
+.card{background:#fff;border-radius:16px;box-shadow:0 4px 20px #0001;padding:24px;width:100%;max-width:420px}
+h1{margin:0 0 4px;font-size:22px}.sub{color:#5a6a85;margin:0 0 16px;font-size:14px}
+input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #d5dbe8;border-radius:10px;font-size:16px;margin-bottom:10px}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+.err{color:#d33;min-height:18px;font-size:14px}.back{display:block;text-align:center;margin-top:14px;font-size:13px;color:#0f766e;text-decoration:none}
+.steps{display:flex;gap:4px;margin:16px 0}.st{flex:1;text-align:center;font-size:11px;color:#8a96ad}
+.st i{display:block;height:6px;border-radius:3px;background:#e1e6f0;margin-bottom:4px}.st.on{color:#0f766e;font-weight:600}.st.on i{background:#0f766e}
+.big{font-size:20px;font-weight:700}.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef1f6;font-size:14px}
+</style></head><body>
+<div class="card">
+  <h1>Track your order</h1><p class="sub">Almarc Print Shop · Padada</p>
+  <form id="f"><input id="code" placeholder="Order number (e.g. AL-0248)" autocapitalize="characters">
+  <input id="last4" placeholder="Last 4 digits of your contact number" inputmode="numeric" maxlength="4">
+  <button>Check status</button></form>
+  <p id="err" class="err"></p><div id="out"></div>
+  <a class="back" href="/">Staff sign in</a>
+</div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STEPS=['Received','In Production','Ready','Completed'];
+const idx={'Pending':0,'For Approval':0,'In Production':1,'Ready':2,'Completed':3,'Outsourced to branch':1};
+const peso=n=>'₱'+Number(n).toLocaleString('en-PH',{minimumFractionDigits:2});
+document.getElementById('f').onsubmit=async e=>{
+  e.preventDefault();err.textContent='';out.innerHTML='';
+  const r=await fetch('/api/track?code='+encodeURIComponent(code.value)+'&last4='+encodeURIComponent(last4.value));
+  const d=await r.json();
+  if(!r.ok){err.textContent=d.error;return}
+  const i=idx[d.status]??0;
+  out.innerHTML=`<p class="big">${esc(d.code)} · ${esc(d.status)}</p>
+  <div class="steps">${STEPS.map((s,k)=>`<div class="st ${k<=i?'on':''}"><i></i>${s}</div>`).join('')}</div>
+  <div class="row"><span>Hi</span><b>${esc(d.customer)}</b></div>
+  ${d.items.map(x=>`<div class="row"><span>${esc(x.product)}</span><b>× ${esc(x.qty)}</b></div>`).join('')}
+  ${d.production?`<div class="row"><span>Production</span><b>${esc(d.production)}</b></div>`:''}
+  ${d.delivery?`<div class="row"><span>Pickup / Delivery</span><b>${esc(d.delivery)}</b></div>`:''}
+  ${d.due_date?`<div class="row"><span>Due date</span><b>${esc(d.due_date)}</b></div>`:''}
+  <div class="row"><span>Total</span><b>${peso(d.amount)}</b></div>
+  <div class="row"><span>Paid</span><b>${peso(d.paid)}</b></div>
+  <div class="row"><span>Balance</span><b>${peso(d.balance)}</b></div>`;
+};
+</script></body></html>

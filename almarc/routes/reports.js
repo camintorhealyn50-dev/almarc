@@ -1,4 +1,4 @@
-// Sales Reports module: daily or monthly report (owner and sales staff only).
+// Sales Reports module: daily or monthly report (administrator only).
 //   GET /api/reports?type=daily&date=2026-11-12      or      GET /api/reports?type=monthly&month=2026-11
 const { db, ACCESS, today, wrap } = require('../lib/common');
 

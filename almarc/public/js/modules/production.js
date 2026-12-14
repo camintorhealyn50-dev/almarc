@@ -14,9 +14,10 @@
     drawBoard(list) {
       const w = canEdit('production');
       $('#board').innerHTML = STAGES.map(s => {
-        const c = list.filter(r => r.stage === s).sort((a, b) => (b.priority === 'Rush') - (a.priority === 'Rush'));   // rush jobs first
+        // Queue order: Rush jobs first, then Normal jobs; inside each group the earliest due date comes first
+        const c = list.filter(r => r.stage === s).sort((a, b) => (b.priority === 'Rush') - (a.priority === 'Rush') || String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
         return `<div class="col" ondragover="event.preventDefault()" ondrop="dropCard(event,'${s}')"><div class="colh">${s.toUpperCase()}<span>${c.length} orders</span></div>` +
-          c.map(r => `<div class="kcard" title="Click to view details, drag to move" onclick="openModal(${r.id})" draggable="true" ondragstart="event.dataTransfer.setData('text/plain',${r.id})"><b class="ref">#${esc(r.order_code)}</b><div>${esc(r.description)}</div><small>Assigned to: ${esc(r.assigned_to)}</small>${r.scheduled_date ? `<br><small>Scheduled: ${esc(r.scheduled_date)}</small>` : ''}${r.priority === 'Rush' ? '<br><small class="rush">RUSH ORDER</small>' : ''}` +
+          c.map(r => `<div class="kcard" title="Click to view details, drag to move" onclick="openModal(${r.id})" draggable="true" ondragstart="event.dataTransfer.setData('text/plain',${r.id})"><b class="ref">#${esc(r.order_code)}</b><div>${esc(r.description)}</div><small>Assigned to: ${esc(r.assigned_to)}</small>${r.scheduled_date ? `<br><small>Scheduled: ${esc(r.scheduled_date)}</small>` : ''}${r.due_date ? `<br><small>Due: ${esc(r.due_date)}</small>` : ''}${r.priority === 'Rush' ? '<br><small class="rush">RUSH ORDER</small>' : ''}` +
             (w ? `<div><button class="link" onclick="event.stopPropagation();openModal(${r.id})">View details</button><button class="link" onclick="event.stopPropagation();del(${r.id})">Delete</button></div>` : '') + '</div>').join('') + '</div>';
       }).join('');
     }
