@@ -4,15 +4,20 @@ const db = require('../db');
 const SESSION_MS = 8 * 3600 * 1000;
 
 // Numeric fields that can never be negative (checked on every create/update)
-const NUM = ['qty', 'amount', 'on_hand', 'reorder_level', 'cost', 'total', 'paid', 'material_qty', 'agreed_price', 'units_per_purchase', 'unit_price', 'qty_per_unit', 'qty_received', 'unit_cost', 'lead_time_days'];
+const NUM = ['qty', 'amount', 'on_hand', 'reorder_level', 'cost', 'total', 'paid', 'material_qty', 'agreed_price', 'units_per_purchase', 'unit_price', 'qty_per_unit', 'qty_received', 'unit_cost', 'lead_time_days', 'width_ft', 'height_ft'];
 
-// Which modules each role may use
-const ACCESS = {
-  // Administrator (owner/manager): everything except Design Approval (done by staff)
-  admin: ['orders', 'materials', 'production', 'print_queue', 'payments', 'deliveries', 'reports', 'users', 'logs', 'products', 'product_materials', 'suppliers', 'stock_in', 'usage'],
-  // Staff User: the daily work (orders, designs, inventory and stock-in, production, print queue, payments, pickup/delivery)
-  staff: ['orders', 'designs', 'materials', 'production', 'print_queue', 'payments', 'deliveries', 'suppliers', 'stock_in', 'usage', 'logs']
-};
+// Role permissions (RBAC). The matrix lives in the table role_permissions: per role, per module -> view / create / edit / delete.
+// ACCESS[role] is the list of modules a role may open (view); it is rebuilt every time the permissions change.
+const ACCESS = { admin: [], staff: [] };
+const PERM = {};                                               // PERM[role][module] = { v, c, e, d }
+async function loadPerms() {
+  for (const k of Object.keys(PERM)) delete PERM[k];
+  for (const r of await db.all('SELECT role,module,can_view,can_create,can_edit,can_delete FROM role_permissions'))
+    (PERM[r.role] = PERM[r.role] || {})[r.module] = { v: !!r.can_view, c: !!r.can_create, e: !!r.can_edit, d: !!r.can_delete };
+  for (const role of Object.keys(ACCESS)) { ACCESS[role].length = 0; for (const [m, p] of Object.entries(PERM[role] || {})) if (p.v) ACCESS[role].push(m); }
+}
+// allow('staff', 'orders', 'e') -> may this role edit orders?   (act: v = view, c = create, e = edit, d = delete)
+const allow = (role, mod, act) => !!(PERM[role] && PERM[role][mod] && PERM[role][mod][act]);
 
 const nowStr = () => new Date(Date.now() + 288e5).toISOString().slice(0, 16).replace('T', ' ');
 const today = () => new Date(Date.now() + 288e5).toISOString().slice(0, 10);
@@ -39,4 +44,4 @@ const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch
   if (!res.headersSent) res.status(500).json({ error: 'Server error: ' + e.message });
 });
 
-module.exports = { db, SESSION_MS, NUM, ACCESS, nowStr, today, log, label, nextCode, wrap };
+module.exports = { db, SESSION_MS, NUM, ACCESS, PERM, loadPerms, allow, nowStr, today, log, label, nextCode, wrap };

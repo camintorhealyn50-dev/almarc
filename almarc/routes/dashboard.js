@@ -5,17 +5,13 @@ module.exports = app => {
   app.get('/api/dashboard', wrap(async (req, res) => {
     const lowItems = await db.all('SELECT name,on_hand,unit,reorder_level FROM materials WHERE on_hand<=reorder_level');
     res.json({
-      totalOrders: (await db.get('SELECT COUNT(*) c FROM orders')).c,
+      totalOrders: (await db.get("SELECT COUNT(*) c FROM orders WHERE status<>'Cancelled'")).c,
       pending: (await db.get("SELECT COUNT(*) c FROM orders WHERE status='Pending'")).c,
-      sales: (await db.get('SELECT COALESCE(SUM(paid),0) s FROM payments')).s,
+      sales: (await db.get('SELECT COALESCE(SUM(paid),0) s FROM payments WHERE verification_status<>\'Refund Due\'')).s,
       lowStock: lowItems.length,
       lowItems,
-      recent: await db.all('SELECT id,code,customer,product,due_date,status FROM orders ORDER BY id DESC LIMIT 5'),
-      queue: await db.all(`SELECT p.order_code,o.track_code,COALESCE(oi.product,o.product) AS product,COALESCE(oi.size,'') AS size,
-        COALESCE(oi.qty,o.qty,0) AS qty,p.description,p.stage,p.priority,p.scheduled_date,o.due_date
-        FROM production p JOIN orders o ON o.code=p.order_code
-        LEFT JOIN order_items oi ON oi.order_id=o.id AND oi.id=(SELECT MIN(oi2.id) FROM order_items oi2 WHERE oi2.order_id=o.id)
-        WHERE p.stage<>'Done' ORDER BY (p.priority='Rush') DESC, o.due_date IS NULL, o.due_date, p.id LIMIT 6`)
+      recent: await db.all('SELECT id,code,customer,product,due_date,status FROM orders WHERE status<>\'Cancelled\' ORDER BY id DESC LIMIT 5'),
+      queue: await db.all("SELECT p.order_code,p.track_code,p.description,p.stage,p.priority,p.scheduled_date,(SELECT o.due_date FROM orders o WHERE o.code=p.order_code) due_date FROM production p JOIN orders oo ON oo.code=p.order_code WHERE p.stage NOT IN ('Done','Cancelled') AND oo.status NOT IN ('Cancelled','Quotation','Completed') ORDER BY (p.priority='Rush') DESC, due_date IS NULL, due_date, p.id LIMIT 6")
     });
   }));
 };

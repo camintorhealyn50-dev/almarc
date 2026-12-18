@@ -1,17 +1,10 @@
 // Login, logout, change password, sidebar menu and the notification bell.
-let loginAs = 'admin';
-function pickAs(a) {
-  loginAs = a; $('#as_admin').classList.toggle('on', a === 'admin'); $('#as_staff').classList.toggle('on', a === 'staff'); $('#err').textContent = '';
-  const A = a === 'admin';
-  $('#as_note').textContent = A ? 'Full access: orders, inventory, production, payments, delivery, reports, user accounts and activity log.' : 'Daily work: orders, design approval, inventory, production, payments, pickup/delivery, and activity log.';
-  $('#email').placeholder = A ? 'admin@almarc.local' : 'staff@almarc.local';
-  $('#lg_title').textContent = A ? 'Administrator sign in' : 'Staff User sign in';
-  $('#lg_btn').textContent = A ? 'Sign in as Administrator' : 'Sign in as Staff User';
-}
+// Everyone signs in on the same page; the account's role decides what it can open.
 function togglePw() { const p = $('#password'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('#pwshow').textContent = show ? 'Hide' : 'Show'; }
 async function login() {
+  if (!$('#email').value.trim() || !$('#password').value) { $('#err').textContent = 'Enter your email and password.'; return; }
   try {
-    const d = await api('login', 'POST', { email: $('#email').value, password: $('#password').value, as: loginAs });
+    const d = await api('login', 'POST', { email: $('#email').value.trim(), password: $('#password').value });
     token = d.token; me = d; localStorage.setItem('t', token); localStorage.setItem('me', JSON.stringify(me)); start();
   } catch (e) { $('#err').textContent = e.message; }
 }
@@ -31,18 +24,19 @@ function pwCancel() { $('#pwm').hidden = true; pwDone(false); }
 async function pwSubmit() {
   try {
     await api('password', 'POST', { old: $('#pw_old').value, neu: $('#pw_new').value });
-    $('#pwm').hidden = true; me.mustChange = false; localStorage.setItem('me', JSON.stringify(me)); alert('Password changed.'); pwDone(true);
+    $('#pwm').hidden = true; me.mustChange = false; localStorage.setItem('me', JSON.stringify(me)); toast('Password changed.'); pwDone(true);
   } catch (e) { $('#pw_err').textContent = e.message; }
 }
 
 // Build the sidebar from the modules this user may open, then show the dashboard
 async function start() {
   if (!token || !me) return;
+  try { const f = await api('me'); me = { ...me, ...f }; localStorage.setItem('me', JSON.stringify(me)); } catch (e) { return; }
   $('#login').hidden = true; $('#app').hidden = false;
   $('#uname').textContent = me.name; $('#urole').textContent = ROLE[me.role]; $('#uav').textContent = $('#hav').textContent = initials(me.name);
   if (me.mustChange) await pwDialog(true);
-  const keys = MODULE_ORDER.filter(k => MODULES[k] && (k === 'dashboard' || me.allowed.includes(k)));
-  $('#nav').innerHTML = keys.map(k => `<a data-k="${k}" onclick="go('${k}')"><span>${ICON[k]}</span>${MODULES[k].label}</a>`).join('');
+  const keys = MODULE_ORDER.filter(k => MODULES[k] && can(k));
+  $('#nav').innerHTML = keys.map(k => `<a data-k="${k}" onclick="go('${k}')"><span>${ICON[k] || '•'}</span>${MODULES[k].label}</a>`).join('');
   go('dashboard'); notes();
 }
 

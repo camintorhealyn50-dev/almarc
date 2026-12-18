@@ -19,11 +19,11 @@ module.exports = app => {
       db.get('SELECT stage FROM production WHERE order_code=? ORDER BY id DESC', [o.code]),
       db.get('SELECT status,`type`,`schedule` FROM deliveries WHERE order_code=? ORDER BY id DESC', [o.code]),
       db.all('SELECT paid FROM payments WHERE order_code=?', [o.code]),
-      db.all('SELECT product,size,qty FROM order_items WHERE order_id=?', [o.id])
+      db.all('SELECT product,qty FROM order_items WHERE order_id=?', [o.id])
     ]);
     const paid = pays.reduce((s, p) => s + Number(p.paid || 0), 0), amount = Number(o.amount || 0);
     res.json({
-      code: o.code, track_code: o.track_code, customer: o.customer.split(' ')[0], status: o.status, due_date: o.due_date,
+      code: o.code, customer: o.customer.split(' ')[0], status: o.status, due_date: o.due_date,
       items: items.length ? items : [{ product: o.product, qty: o.qty }],
       production: pr ? pr.stage : null, delivery: dl ? dl.status : null,
       amount, paid, balance: Math.max(0, amount - paid)

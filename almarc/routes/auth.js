@@ -1,13 +1,13 @@
 // Login, logout, change password, and the login check that protects every other /api route.
 const express = require('express');
 const crypto = require('crypto');
-const { db, ACCESS, SESSION_MS, nowStr, log, wrap } = require('../lib/common');
+const { db, ACCESS, PERM, SESSION_MS, nowStr, log, wrap } = require('../lib/common');
 
 const router = express.Router();
 const fails = new Map();
 
 router.post('/login', wrap(async (req, res) => {
-  const { email, password, as } = req.body || {};
+  const { email, password } = req.body || {};
   const key = req.ip + '|' + String(email).toLowerCase();
   const f = fails.get(key) || { n: 0, t: Date.now() };
   if (Date.now() - f.t > 600000) { f.n = 0; f.t = Date.now(); }
@@ -17,14 +17,13 @@ router.post('/login', wrap(async (req, res) => {
     f.n++; fails.set(key, f); await log(String(email), 'Failed login', 'auth', req.ip);
     return res.status(401).json({ error: 'Invalid email or password' });
   }
-  if (as && (as === 'admin') !== (u.role === 'admin')) return res.status(403).json({ error: `This is ${u.role === 'admin' ? 'an Administrator' : 'a Staff User'} account. Choose the ${u.role === 'admin' ? 'Administrator' : 'Staff User'} tab.` });
   fails.delete(key);
   const token = crypto.randomBytes(24).toString('hex');
   await db.run('DELETE FROM sessions WHERE created<?', [Date.now() - SESSION_MS]);
   await db.run('INSERT INTO sessions(token,user_id,created) VALUES(?,?,?)', [token, u.id, Date.now()]);
   await db.run('UPDATE users SET last_active=? WHERE id=?', [nowStr(), u.id]);
   await log(u.name, 'Login', 'auth', req.ip);
-  res.json({ token, name: u.name, role: u.role, allowed: ACCESS[u.role], mustChange: u.must_change === 1 });
+  res.json({ token, name: u.name, role: u.role, allowed: ACCESS[u.role], perms: PERM[u.role] || {}, mustChange: u.must_change === 1 });
 }));
 
 // Everything below (and every route registered after this router) needs a valid login
@@ -32,9 +31,11 @@ router.use(wrap(async (req, res, next) => {
   const token = (req.headers.authorization || '').replace('Bearer ', '');
   const s = await db.get("SELECT u.id,u.role,u.name,u.salt,u.password,u.must_change FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.created>? AND u.status='Active'", [token, Date.now() - SESSION_MS]);
   if (!s) return res.status(401).json({ error: 'Not logged in' });
-  if (s.must_change === 1 && !['/password', '/logout'].includes(req.path)) return res.status(403).json({ error: 'You must change your password first', mustChange: true });
+  if (s.must_change === 1 && !['/password', '/logout', '/me'].includes(req.path)) return res.status(403).json({ error: 'You must change your password first', mustChange: true });
   req.user = s; req.token = token; next();
 }));
+
+router.get('/me', (req, res) => res.json({ name: req.user.name, role: req.user.role, allowed: ACCESS[req.user.role], perms: PERM[req.user.role] || {} }));
 
 router.post('/logout', wrap(async (req, res) => { await db.run('DELETE FROM sessions WHERE token=?', [req.token]); res.json({ ok: true }); }));
 

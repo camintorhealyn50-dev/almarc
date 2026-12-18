@@ -7,6 +7,7 @@ const mysql = require('mysql2/promise');
 const crypto = require('crypto');
 const cfg = require('./config');
 const { abbr, makeTrackCode } = require('./lib/codes');
+const { DEFAULT_PERMS, OPTION_LISTS } = require('./lib/defaults');
 
 const ENGINE = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
 
@@ -73,6 +74,12 @@ const TABLES = {
     id INT AUTO_INCREMENT PRIMARY KEY, material_id INT, supplier_id INT NULL, user_name VARCHAR(120), qty_received DOUBLE, unit_cost DOUBLE NULL,
     date_received VARCHAR(20), remarks VARCHAR(255)
   )${ENGINE}`,
+  role_permissions: `CREATE TABLE IF NOT EXISTS role_permissions (
+    id INT AUTO_INCREMENT PRIMARY KEY, role VARCHAR(20), module VARCHAR(40), can_view TINYINT DEFAULT 0, can_create TINYINT DEFAULT 0, can_edit TINYINT DEFAULT 0, can_delete TINYINT DEFAULT 0
+  )${ENGINE}`,
+  options: `CREATE TABLE IF NOT EXISTS options (
+    id INT AUTO_INCREMENT PRIMARY KEY, list_name VARCHAR(40), value VARCHAR(100)
+  )${ENGINE}`,
   sessions: `CREATE TABLE IF NOT EXISTS sessions (
     token VARCHAR(64) PRIMARY KEY, user_id INT, created BIGINT
   )${ENGINE}`
@@ -110,6 +117,48 @@ db.dump = async () => {
   return out;
 };
 
+db.addColumns = async () => {
+  // Databases made by older versions: add the new columns (an error "duplicate column" just means it is already there)
+  for (const [t, col] of [
+    ['orders', 'contact VARCHAR(60)'], ['orders', 'organization VARCHAR(150)'], ['orders', 'address VARCHAR(255)'],
+    ['designs', 'revision_notes VARCHAR(500)'], ['designs', 'agreed_price DOUBLE'], ['designs', 'approval_date VARCHAR(20)'], ['designs', 'approval_method VARCHAR(30)'],
+    ['materials', 'purchase_unit VARCHAR(30)'], ['materials', 'units_per_purchase DOUBLE'],
+    ['production', 'scheduled_date VARCHAR(20)'], ['production', "priority VARCHAR(10) DEFAULT 'Normal'"],
+    ['orders', 'customer_id INT NULL'], ['order_items', 'product_id INT NULL'],
+    ['materials', 'supplier_id INT NULL'], ['material_usage', 'job_id INT NULL'], ['material_usage', 'item_id INT NULL'],
+    ['production', 'deducted TINYINT DEFAULT 0'],
+    ['designs', 'version_no INT DEFAULT 1'], ['designs', 'approval_proof VARCHAR(255)'], ['designs', 'approval_proof_url VARCHAR(255)'],
+    ['payments', 'reference_no VARCHAR(60)'], ['payments', "verification_status VARCHAR(20) DEFAULT 'Pending'"],
+    ['orders', 'track_code VARCHAR(60)'], ['order_items', 'size VARCHAR(40)'],
+    ['production', 'track_code VARCHAR(60)'], ['deliveries', 'track_code VARCHAR(60)'], ['orders', 'cancel_reason VARCHAR(255)'],
+    ['products', 'code VARCHAR(10)'], ['products', 'size VARCHAR(40)']]) {
+    try { await pool.query(`ALTER TABLE ${t} ADD COLUMN ${col}`); }
+    catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
+  }
+
+};
+
+// Restore a backup made by db.dump(). Every statement is checked first (only our own tables, only DROP / CREATE / INSERT),
+// the "sessions" table is left alone so the administrator stays logged in unless the user list changes.
+db.restore = async text => {
+  const clean = String(text).split(/\r?\n/).filter(l => !/^\s*--/.test(l)).join('\n');
+  const plan = [];
+  for (const raw of clean.split(/;[ \t]*\n/)) {
+    const s = raw.trim().replace(/;$/, ''); if (!s) continue;
+    if (/^SET NAMES utf8mb4$/i.test(s)) continue;
+    const m = /^DROP TABLE IF EXISTS `(\w+)`$/.exec(s) || /^CREATE TABLE IF NOT EXISTS (\w+) \(/.exec(s) || /^INSERT INTO `(\w+)` \(/.exec(s);
+    if (!m) throw new Error('This is not a valid Almarc backup file.');
+    if (!TABLES[m[1]]) throw new Error('The backup contains an unknown table: ' + m[1]);
+    if (m[1] !== 'sessions') plan.push(s);
+  }
+  if (!plan.some(s => /^DROP TABLE/.test(s))) throw new Error('This is not a valid Almarc backup file.');
+  for (const s of plan.filter(x => !/^INSERT/.test(x))) await pool.query(s);   // 1. drop and re-create the tables
+  for (const ddl of Object.values(TABLES)) await pool.query(ddl);              //    tables missing from an older backup
+  await db.addColumns();                                                       // 2. columns added in newer versions (before the data goes in)
+  for (const s of plan.filter(x => /^INSERT/.test(x))) await pool.query(s);    // 3. the data
+  return plan.filter(s => /^INSERT/.test(s)).length;
+};
+
 // Connect, create the database + tables if missing, add sample data on the very first run
 db.init = async () => {
   try {
@@ -129,27 +178,11 @@ db.init = async () => {
   });
   for (const ddl of Object.values(TABLES)) await pool.query(ddl);
 
-  // Databases made by older versions: add the new columns (an error "duplicate column" just means it is already there)
-  for (const [t, col] of [
-    ['orders', 'contact VARCHAR(60)'], ['orders', 'organization VARCHAR(150)'], ['orders', 'address VARCHAR(255)'],
-    ['designs', 'revision_notes VARCHAR(500)'], ['designs', 'agreed_price DOUBLE'], ['designs', 'approval_date VARCHAR(20)'], ['designs', 'approval_method VARCHAR(30)'],
-    ['materials', 'purchase_unit VARCHAR(30)'], ['materials', 'units_per_purchase DOUBLE'],
-    ['production', 'scheduled_date VARCHAR(20)'], ['production', "priority VARCHAR(10) DEFAULT 'Normal'"],
-    ['orders', 'customer_id INT NULL'], ['order_items', 'product_id INT NULL'],
-    ['materials', 'supplier_id INT NULL'], ['material_usage', 'job_id INT NULL'], ['material_usage', 'item_id INT NULL'],
-    ['production', 'deducted TINYINT DEFAULT 0'],
-    ['designs', 'version_no INT DEFAULT 1'], ['designs', 'approval_proof VARCHAR(255)'], ['designs', 'approval_proof_url VARCHAR(255)'],
-    ['payments', 'reference_no VARCHAR(60)'], ['payments', "verification_status VARCHAR(20) DEFAULT 'Pending'"],
-    ['orders', 'track_code VARCHAR(60)'], ['order_items', 'size VARCHAR(40)'],
-    ['production', 'track_code VARCHAR(60)'], ['deliveries', 'track_code VARCHAR(60)'],
-    ['products', 'code VARCHAR(10)'], ['products', 'size VARCHAR(40)']]) {
-    try { await pool.query(`ALTER TABLE ${t} ADD COLUMN ${col}`); }
-    catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
-  }
+  await db.addColumns();
 
   if (!(await db.get('SELECT COUNT(*) c FROM users')).c) {
     for (const [n, e, r, p] of [
-      ['Andrea M.', 'admin@almarc.local', 'admin', 'admin123'], ['Staff User', 'staff@almarc.local', 'staff', 'staff1234']])
+      ['Andrea M.', 'admin@almarc.local', 'admin', 'admin1234'], ['Staff User', 'staff@almarc.local', 'staff', 'staff123']])
       await db.run('INSERT INTO users(name,email,role,salt,password) VALUES(?,?,?,?,?)', db.newUser(n, e, r, p));
 
     for (const r of [['AL-0248', 'Padada National HS', 'Tarpaulin 4x8 ft', 1, 2800, '2026-11-12', '2026-11-14', 'In Production'],
@@ -220,9 +253,14 @@ db.init = async () => {
     const track = makeTrackCode({ id: o.id, customer: o.customer, productCode: pr && pr.code, product: (it && it.product) || o.product, size, qty: (it && it.qty) || o.qty });
     await db.run('UPDATE orders SET track_code=? WHERE id=?', [track, o.id]);
   }
+  // Older orders without a tracking code get one (customer + product + size + quantity)
+  for (const o of await db.all("SELECT id,customer,product,qty FROM orders WHERE track_code IS NULL OR track_code=''")) {
+    const it = await db.get('SELECT product,size,qty FROM order_items WHERE order_id=? ORDER BY id LIMIT 1', [o.id]);
+    await db.run('UPDATE orders SET track_code=? WHERE id=?', [require('./lib/codes').makeTrackCode({ id: o.id, customer: o.customer, product: (it && it.product) || o.product, size: it && it.size, qty: (it && it.qty) || o.qty }), o.id]);
+  }
   // Existing production and delivery rows follow their order's tracking code
-  await db.run("UPDATE production p JOIN orders o ON o.code=p.order_code SET p.track_code=o.track_code WHERE p.track_code IS NULL OR p.track_code='' OR p.track_code<>o.track_code");
-  await db.run("UPDATE deliveries d JOIN orders o ON o.code=d.order_code SET d.track_code=o.track_code WHERE d.track_code IS NULL OR d.track_code='' OR d.track_code<>o.track_code");
+  await db.run("UPDATE production SET track_code=(SELECT o.track_code FROM orders o WHERE o.code=production.order_code) WHERE order_code IN (SELECT code FROM orders WHERE track_code IS NOT NULL AND track_code<>'') AND (track_code IS NULL OR track_code<>(SELECT o.track_code FROM orders o WHERE o.code=production.order_code))");
+  await db.run("UPDATE deliveries SET track_code=(SELECT o.track_code FROM orders o WHERE o.code=deliveries.order_code) WHERE order_code IN (SELECT code FROM orders WHERE track_code IS NOT NULL AND track_code<>'') AND (track_code IS NULL OR track_code<>(SELECT o.track_code FROM orders o WHERE o.code=deliveries.order_code))");
   // Production states ALL product orders: give any older order a production row
   const stageOf = s => s === 'Completed' || s === 'Ready' ? 'Done' : s === 'In Production' ? 'Printing' : s === 'For Approval' ? 'Design Prep' : 'Queued';
   for (const o of await db.all('SELECT o.id,o.code,o.track_code,o.product,o.qty,o.status FROM orders o WHERE NOT EXISTS (SELECT 1 FROM production p WHERE p.order_code=o.code)')) {
@@ -231,13 +269,37 @@ db.init = async () => {
     await db.run('INSERT INTO production(track_code,order_code,description,stage,priority) VALUES(?,?,?,?,?)', [o.track_code, o.code, desc, stageOf(o.status), 'Normal']);
   }
 
+
+  // Role permissions and dropdown lists (defaults are added once; later edits in the system are kept)
+  for (const [role, mods] of Object.entries(DEFAULT_PERMS))
+    for (const [mod, p] of Object.entries(mods))
+      if (!(await db.get('SELECT 1 x FROM role_permissions WHERE role=? AND module=?', [role, mod])))
+        await db.run('INSERT INTO role_permissions(role,module,can_view,can_create,can_edit,can_delete) VALUES(?,?,?,?,?,?)', [role, mod, ...p]);
+  if (!(await db.get('SELECT COUNT(*) c FROM options')).c) {
+    for (const [list, o] of Object.entries(OPTION_LISTS)) for (const v of o.values) await db.run('INSERT INTO options(list_name,value) VALUES(?,?)', [list, v]);
+    // values already typed in records of older versions stay valid
+    for (const [list, o] of Object.entries(OPTION_LISTS))
+      for (const r of await db.all(`SELECT DISTINCT \`${o.col}\` v FROM ${o.table} WHERE \`${o.col}\` IS NOT NULL AND \`${o.col}\`<>''`))
+        if (!(await db.get('SELECT 1 x FROM options WHERE list_name=? AND value=?', [list, r.v]))) await db.run('INSERT INTO options(list_name,value) VALUES(?,?)', [list, r.v]);
+  }
+
   // Version 5 has two roles only (admin and staff): the older role names become Staff User
   await db.run("UPDATE users SET role='staff' WHERE role NOT IN ('admin','staff')");
 
-  // Force a password change for any account still using a default password
-  const DEFAULTS = { 'admin@almarc.local': 'admin123', 'staff@almarc.local': 'staff1234', 'sales@almarc.local': 'sales123', 'design@almarc.local': 'design123', 'stock@almarc.local': 'stock123', 'production@almarc.local': 'prod123' };
-  for (const u of await db.all('SELECT id,email,salt,password FROM users'))
-    if (DEFAULTS[u.email] && db.hashPw(DEFAULTS[u.email], u.salt) === u.password) await db.run('UPDATE users SET must_change=1 WHERE id=?', [u.id]);
+  // Teacher / panel test accounts: admin@almarc.local / admin1234 and staff@almarc.local / staff123.
+  // An account still on an OLDER default password (admin123, staff1234) is moved to these, and they do not force a password change
+  // (change them in Users > Reset Password after the defense). Any other account on a default password must change it at first login.
+  const TEST = { 'admin@almarc.local': ['admin1234', ['admin123']], 'staff@almarc.local': ['staff123', ['staff1234']] };
+  const DEFAULTS = { 'sales@almarc.local': 'sales123', 'design@almarc.local': 'design123', 'stock@almarc.local': 'stock123', 'production@almarc.local': 'prod123' };
+  for (const u of await db.all('SELECT id,email,salt,password FROM users')) {
+    const t = TEST[u.email];
+    if (t) {
+      if (t[1].some(old => db.hashPw(old, u.salt) === u.password)) {
+        const salt = require('crypto').randomBytes(8).toString('hex');
+        await db.run('UPDATE users SET salt=?,password=?,must_change=0 WHERE id=?', [salt, db.hashPw(t[0], salt), u.id]);
+      } else if (db.hashPw(t[0], u.salt) === u.password) await db.run('UPDATE users SET must_change=0 WHERE id=?', [u.id]);
+    } else if (DEFAULTS[u.email] && db.hashPw(DEFAULTS[u.email], u.salt) === u.password) await db.run('UPDATE users SET must_change=1 WHERE id=?', [u.id]);
+  }
 };
 
 module.exports = db;

@@ -11,7 +11,7 @@
 //   beforeDelete  async (id, req) => error message or null
 //   listExtra     extra columns to select, e.g. ',last_active'
 const express = require('express');
-const { db, ACCESS, NUM, log, label, wrap } = require('./common');
+const { db, allow, NUM, log, label, wrap } = require('./common');
 
 module.exports = function crud(app, table, o) {
   const cols = o.cols, r = express.Router();
@@ -24,10 +24,10 @@ module.exports = function crud(app, table, o) {
   }
   const dbError = e => /UNIQUE|Duplicate/i.test(e.message) ? 'That email is already used' : e.message;
 
-  // Role check: writers = roles that own this module; everyone who can see orders may read orders
+  // Role check (RBAC): GET needs "view", POST "create", PUT "edit", DELETE "delete" on this module
   r.use((req, res, next) => {
-    const canWrite = ACCESS[req.user.role].includes(table);
-    if (req.method === 'GET' ? !(canWrite || table === 'orders') : !canWrite) return res.status(403).json({ error: 'Access denied' });
+    const act = { GET: 'v', POST: 'c', PUT: 'e', DELETE: 'd' }[req.method];
+    if (!act || !allow(req.user.role, table, act)) return res.status(403).json({ error: 'You do not have permission to do this.' });
     if (o.addOnly && (req.method === 'PUT' || req.method === 'DELETE')) return res.status(403).json({ error: 'These records cannot be changed or deleted' });
     next();
   });

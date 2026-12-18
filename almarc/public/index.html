@@ -19,16 +19,14 @@
   </section>
   <section class="lg-form">
     <div class="lg-card">
-      <h2 id="lg_title">Administrator sign in</h2>
-      <p class="lg-sub">Choose how you are signing in, then enter your account.</p>
-      <div class="tabs2"><button id="as_admin" class="on" onclick="pickAs('admin')">🛡 Administrator</button><button id="as_staff" onclick="pickAs('staff')">👤 Staff User</button></div>
-      <p id="as_note" class="note">Full access: orders, inventory, production, payments, delivery, reports, user accounts and activity log.</p>
+      <h2>Sign in</h2>
+      <p class="lg-sub">Enter your account. Your role decides what you can open.</p>
       <label for="email">Email</label>
-      <input id="email" placeholder="admin@almarc.local" autocomplete="username">
+      <input id="email" placeholder="name@almarc.local" autocomplete="username">
       <label for="password">Password</label>
       <div class="pwbox"><input id="password" type="password" autocomplete="current-password"><button type="button" id="pwshow" onclick="togglePw()">Show</button></div>
-      <button class="btn" id="lg_btn" onclick="login()">Sign in as Administrator</button>
-      <p id="err" class="err"></p>
+      <button class="btn" id="lg_btn" onclick="login()">Sign in</button>
+      <p id="err" class="err" role="alert"></p>
       <a href="/track.html" class="tracklink">Customer? Track your order</a>
       <p class="lg-foot">© Almarc Print Shop · Padada</p>
     </div>
@@ -58,8 +56,12 @@
     <section id="view"></section>
   </main>
 </div>
-<div id="modal" class="modal" hidden><div class="card"><h3 id="mtitle"></h3><div id="mform"></div>
-  <div class="row"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="save()">Save</button></div></div></div>
+<div id="modal" class="modal" hidden><div class="card"><h3 id="mtitle"></h3><div id="mform"></div><p id="ferr_top" class="err" role="alert"></p>
+  <div class="row"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" id="msave" onclick="save()">Save</button></div></div></div>
+<div id="dlg" class="modal top2" hidden><div class="card"><h3 id="dlg_t"></h3><div id="dlg_b"></div><p id="dlg_e" class="err" role="alert"></p>
+  <div class="row"><button class="btn ghost" id="dlg_c">Cancel</button><button class="btn" id="dlg_ok">OK</button></div></div></div>
+<div id="toasts" aria-live="polite"></div>
+<input type="file" id="restorefile" accept=".sql" hidden>
 <div id="pwm" class="modal" hidden><div class="card"><h3>Change password</h3>
   <p id="pw_note" class="sub">Use at least 6 characters.</p>
   <div class="f"><label>Current password</label><input id="pw_old" type="password"></div>
@@ -78,6 +80,8 @@
 <script src="js/modules/delivery.js"></script>
 <script src="js/modules/reports.js"></script>
 <script src="js/modules/users.js"></script>
+<script src="js/modules/permissions.js"></script>
+<script src="js/modules/options.js"></script>
 <script src="js/modules/logs.js"></script>
 <script src="js/main.js"></script>
 </body>

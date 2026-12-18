@@ -23,7 +23,7 @@ No internet or monthly fee needed. Staff open the system from any computer or ph
 - Always use the host's HTTPS address. Do not expose the system over plain http on the internet.
 
 ## First login checklist
-- Log in as admin@almarc.local / admin123. The system forces a password change for every account still using a default password.
+- Log in as admin@almarc.local / admin1234 (staff@almarc.local / staff123). The system forces a password change for every account still using a default password.
 - In User Management, add the real staff accounts and set Inactive or delete the sample ones.
 - Delete the sample orders/records you do not need before real use.
 

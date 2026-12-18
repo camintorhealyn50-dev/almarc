@@ -8,7 +8,7 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
 app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' }); next(); });
-app.use(express.json({ limit: '15mb' }));
+app.use((req, res, next) => req.path === '/api/restore' ? next() : express.json({ limit: '15mb' })(req, res, next));
 fs.mkdirSync('uploads', { recursive: true });
 app.use(express.static('public'));
 
@@ -19,7 +19,7 @@ require('./routes/track')(app);
 app.use('/api', require('./routes/auth'));
 
 // One file per module
-['shared', 'dashboard', 'orders', 'designs', 'inventory', 'suppliers', 'products', 'stock_in', 'usage', 'production', 'payments', 'delivery', 'reports', 'users', 'logs']
+['shared', 'dashboard', 'orders', 'print_queue', 'options', 'permissions', 'designs', 'inventory', 'suppliers', 'products', 'stock_in', 'usage', 'production', 'payments', 'delivery', 'reports', 'users', 'logs']
   .forEach(name => require('./routes/' + name)(app));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Unknown module' }));
@@ -29,6 +29,8 @@ const { autoBackup } = require('./routes/logs');
 
 // Connect to MySQL first, then start the web server
 db.init().then(async () => {
+  await require('./lib/common').loadPerms();
+  if (process.env.SEED_DEMO === '1') { try { await require('./seed-demo')(); } catch (e) { console.error('Demo data failed:', e.message); } }
   await autoBackup(); setInterval(autoBackup, 6 * 3600 * 1000);
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Almarc system running at http://localhost:${PORT}  (MySQL database: ${require('./config').name})`);
