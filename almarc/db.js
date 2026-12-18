@@ -258,9 +258,15 @@ db.init = async () => {
     const it = await db.get('SELECT product,size,qty FROM order_items WHERE order_id=? ORDER BY id LIMIT 1', [o.id]);
     await db.run('UPDATE orders SET track_code=? WHERE id=?', [require('./lib/codes').makeTrackCode({ id: o.id, customer: o.customer, product: (it && it.product) || o.product, size: it && it.size, qty: (it && it.qty) || o.qty }), o.id]);
   }
-  // Existing production and delivery rows follow their order's tracking code
-  await db.run("UPDATE production SET track_code=(SELECT o.track_code FROM orders o WHERE o.code=production.order_code) WHERE order_code IN (SELECT code FROM orders WHERE track_code IS NOT NULL AND track_code<>'') AND (track_code IS NULL OR track_code<>(SELECT o.track_code FROM orders o WHERE o.code=production.order_code))");
-  await db.run("UPDATE deliveries SET track_code=(SELECT o.track_code FROM orders o WHERE o.code=deliveries.order_code) WHERE order_code IN (SELECT code FROM orders WHERE track_code IS NOT NULL AND track_code<>'') AND (track_code IS NULL OR track_code<>(SELECT o.track_code FROM orders o WHERE o.code=deliveries.order_code))");
+  // Existing production and delivery rows follow their order's tracking code.
+  // FIX: uses the first order per code (lowest id), so duplicate order codes can no longer
+  // cause "Subquery returns more than 1 row" and crash the startup.
+  for (const t of ['production', 'deliveries'])
+    await db.run(`UPDATE ${t} x
+      JOIN (SELECT code, MIN(id) mid FROM orders WHERE track_code IS NOT NULL AND track_code<>'' GROUP BY code) m ON m.code=x.order_code
+      JOIN orders o ON o.id=m.mid
+      SET x.track_code=o.track_code
+      WHERE x.track_code IS NULL OR x.track_code<>o.track_code`);
   // Production states ALL product orders: give any older order a production row
   const stageOf = s => s === 'Completed' || s === 'Ready' ? 'Done' : s === 'In Production' ? 'Printing' : s === 'For Approval' ? 'Design Prep' : 'Queued';
   for (const o of await db.all('SELECT o.id,o.code,o.track_code,o.product,o.qty,o.status FROM orders o WHERE NOT EXISTS (SELECT 1 FROM production p WHERE p.order_code=o.code)')) {
