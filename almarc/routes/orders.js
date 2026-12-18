@@ -1,19 +1,22 @@
 // Orders module: an order has customer details and one or more items (product, size, quantity, unit price, material).
 // Every order gets a concatenated tracking code (ORD-####-REF-PROD-SIZExQTY) that links it to Production, the Print Queue and Delivery.
 // Flow:  Quotation -> (customer agrees: Confirm) Pending -> For Approval -> In Production -> Ready -> Completed.   An order can be Cancelled before it is Completed.
+// Inventory: materials are deducted when the order is confirmed (see lib/stock.js). A quotation does not touch the stock.
 const crud = require('../lib/crud');
 const { db, allow, today, nextCode, log, wrap } = require('../lib/common');
 const { makeTrackCode } = require('../lib/codes');
-const { restoreJob } = require('../lib/stock');
+const { restoreJob, applyStage, checkStock } = require('../lib/stock');
 
 const n = v => (v === '' || v == null || isNaN(Number(v))) ? 0 : Number(v);
 const stageFor = s => s === 'Completed' || s === 'Ready' ? 'Done' : s === 'In Production' ? 'Printing' : s === 'For Approval' ? 'Design Prep' : 'Queued';
 const NO_JOB = ['Quotation', 'Cancelled'];                         // no production job for these
 
-// Save the tracking code and keep ONE production job linked to the order
+// Save the tracking code and keep ONE production job linked to the order.
+// Also keeps the inventory in step: the order's materials are deducted once (and re-calculated when the items were edited).
+// Returns a low-stock warning text (or null).
 async function syncLinks(id) {
   const order = await db.get('SELECT id,code,track_code,customer,product,qty,status FROM orders WHERE id=?', [id]);
-  if (!order) return;
+  if (!order) return null;
   const it = await db.get('SELECT product,size,width_ft,height_ft,qty,product_id FROM order_items WHERE order_id=? ORDER BY id LIMIT 1', [id]);
   const pr = it && it.product_id ? await db.get('SELECT code,size FROM products WHERE id=?', [it.product_id])
     : it ? await db.get('SELECT code,size FROM products WHERE LOWER(name)=LOWER(?)', [it.product]) : null;
@@ -27,11 +30,20 @@ async function syncLinks(id) {
     }
   }
   await db.run('UPDATE deliveries SET order_code=?, track_code=? WHERE order_code=? OR track_code=?', [order.code, track, order.code, track]);
-  if (NO_JOB.includes(order.status)) return;
+  if (NO_JOB.includes(order.status)) return null;
   const desc = [(it && it.product) || order.product, size].filter(Boolean).join(' ');
   const job = await db.get('SELECT id FROM production WHERE track_code=? OR order_code=? ORDER BY (order_code=?) DESC LIMIT 1', [track, order.code, order.code]);
-  if (job) await db.run("UPDATE production SET track_code=?, order_code=?, description=CASE WHEN COALESCE(description,'')='' THEN ? ELSE description END WHERE id=?", [track, order.code, desc, job.id]);
-  else await db.run('INSERT INTO production(track_code,order_code,description,stage,priority) VALUES(?,?,?,?,?)', [track, order.code, desc, stageFor(order.status), 'Normal']);
+  let jobId;
+  if (job) {
+    jobId = job.id;
+    await db.run("UPDATE production SET track_code=?, order_code=?, description=CASE WHEN COALESCE(description,'')='' THEN ? ELSE description END WHERE id=?", [track, order.code, desc, job.id]);
+  } else {
+    jobId = (await db.run('INSERT INTO production(track_code,order_code,description,stage,priority) VALUES(?,?,?,?,?)', [track, order.code, desc, stageFor(order.status), 'Normal'])).insertId;
+  }
+  // Inventory: if the items were edited, put the old materials back first, then deduct what the order needs now
+  let row = await db.get('SELECT * FROM production WHERE id=?', [jobId]);
+  if (row.deducted) { await restoreJob(row); row = await db.get('SELECT * FROM production WHERE id=?', [jobId]); }
+  return applyStage(row);
 }
 
 module.exports = app => {
@@ -52,16 +64,18 @@ module.exports = app => {
     res.json(orders);
   }));
 
-  // Quotation accepted by the customer -> the order is confirmed and goes to the production queue
+  // Quotation accepted by the customer -> the order is confirmed, the materials are deducted and it goes to the production queue
   app.post('/api/orders/:id/confirm', wrap(async (req, res) => {
     if (!allow(req.user.role, 'orders', 'e')) return res.status(403).json({ error: 'You do not have permission to do this.' });
     const id = Number(req.params.id), o = await db.get('SELECT * FROM orders WHERE id=?', [id]);
     if (!o) return res.status(404).json({ error: 'Order not found' });
     if (o.status !== 'Quotation') return res.status(400).json({ error: 'Only a quotation can be confirmed' });
+    const short = await checkStock(o.code);                          // not enough stock -> the order is not confirmed
+    if (short) return res.status(400).json({ error: short });
     await db.run("UPDATE orders SET status='Pending' WHERE id=?", [id]);
-    await syncLinks(id);
+    const warning = await syncLinks(id);
     await log(req.user.name, 'Confirmed quotation', 'orders', o.code);
-    res.json({ ok: true });
+    res.json({ ok: true, warning });
   }));
 
   // Cancel an order: reason required, materials go back to stock, production and pickup stop, payments are flagged for refund
@@ -141,8 +155,7 @@ module.exports = app => {
       if (c) await db.run('UPDATE customers SET contact_no=?,messenger_name=?,email=?,organization=?,address=? WHERE id=?', [...f, c.id]);
       else c = { id: (await db.run('INSERT INTO customers(name,contact_no,messenger_name,email,organization,address) VALUES(?,?,?,?,?,?)', [nm, ...f])).insertId };
       await db.run('UPDATE orders SET customer_id=? WHERE id=?', [c.id, id]);
-      await syncLinks(id);
-      return null;
+      return await syncLinks(id);                                      // tracking code, production job and inventory deduction (low-stock warning, if any)
     },
     async beforeDelete(id) {
       const o = await db.get('SELECT code FROM orders WHERE id=?', [id]);

@@ -1,14 +1,17 @@
 // Inventory rule (one clear rule):
-//   * Materials are deducted ONCE per order, when its production job first reaches Printing (or any later stage).
+//   * Materials are deducted ONCE per order, as soon as the order is confirmed (it has a production job: Pending and later).
+//     A Quotation does not touch the stock.
 //   * What is used comes from the material formula of each order item's product:
 //       per_sqft  : width x height x item quantity x qty_per_unit
 //       per_piece : item quantity x qty_per_unit
-//   * If the stock is not enough the job is NOT moved (nothing is deducted, stock never goes negative).
-//   * Moving the job back to Queued / Design Prep, or cancelling the order, puts the materials back in stock.
+//   * If the stock is not enough when confirming, the order is NOT confirmed (nothing is deducted, stock never goes negative).
+//   * Editing the items of an order puts the old materials back and deducts the new ones.
+//   * Cancelling or deleting the order puts the materials back in stock.
 //   * Every deduction is kept in the Usage Log (material_usage) with the job number.
 const { db, today } = require('./common');
 
-const ACTIVE = ['Printing', 'Finishing', 'Done'];
+// Every working stage of a production job (the job only exists for confirmed orders)
+const ACTIVE = ['Queued', 'Design Prep', 'Printing', 'Finishing', 'Done'];
 const round = n => Math.round(n * 1000) / 1000;
 
 // What the order of this production job will consume: [{ material_id, qty, item_id }]
@@ -42,7 +45,7 @@ async function checkStock(orderCode) {
   return null;
 }
 
-// Called after a production job is saved. Deducts (once) when the job is in an active stage, returns the stock when it went back.
+// Called after a production job is saved. Deducts (once) for any working stage; the stock goes back only when the job is cancelled.
 async function applyStage(job) {
   if (!job) return null;
   if (ACTIVE.includes(job.stage)) {
@@ -61,7 +64,7 @@ async function applyStage(job) {
     }
     return warnings.join(' ') || null;
   }
-  if (job.deducted && ['Queued', 'Design Prep', 'Cancelled'].includes(job.stage)) await restoreJob(job);
+  if (job.deducted && job.stage === 'Cancelled') await restoreJob(job);
   return null;
 }
 
